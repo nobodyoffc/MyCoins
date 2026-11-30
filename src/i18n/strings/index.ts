@@ -15,6 +15,7 @@ import receive from './receive';
 import txDetail from './txDetail';
 import swapList from './swapList';
 import swapDetail from './swapDetail';
+import swapOrder from './swapOrder';
 import components from './components';
 import scanner from './scanner';
 
@@ -34,6 +35,7 @@ const namespaces = {
   txDetail,
   swapList,
   swapDetail,
+  swapOrder,
   components,
   scanner,
 };

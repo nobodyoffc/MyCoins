@@ -16,6 +16,8 @@ import {sendTransaction} from '../coins/send-service';
 import {verifyPassword} from '../account/account';
 import {useAccountStore} from '../store/account-store';
 import {useWalletStore} from '../store/wallet-store';
+import {snapshotIncoming, useSwapStore} from '../store/swap-store';
+import {SWAP_ACT_SUFFIX, specialSwapAct} from '../utils/swap-act';
 import {colors, spacing, fontSize} from '../utils/theme';
 import {useT} from '../i18n';
 
@@ -35,6 +37,7 @@ export function SwapDetailScreen({route, navigation}: any) {
 
   const {activeKeyId, keys, currentAccount} = useAccountStore();
   const {addPendingTx, getDisplayBalance, pendingTxs, balances} = useWalletStore();
+  const addSwapOrder = useSwapStore(s => s.addOrder);
   const activeKey = keys.find(k => k.id === activeKeyId);
 
   const goodsCoin = tickerToCoinType(p.gTick);
@@ -162,6 +165,17 @@ export function SwapDetailScreen({route, navigation}: any) {
       Alert.alert(t('common.error'), t('swapDetail.coinNotSupported', {tick: sendTick}));
       return;
     }
+    const act = specialSwapAct(inputAmount);
+    if (act) {
+      Alert.alert(
+        t('swapDetail.specialActTitle'),
+        t('swapDetail.specialActMsg', {
+          suffix: SWAP_ACT_SUFFIX[act],
+          act: t(`swapDetail.specialAct.${act}`),
+        }),
+      );
+      return;
+    }
     if (activeKey?.isWatchOnly) {
       Alert.alert(t('common.error'), t('swapDetail.watchOnlyError'));
       return;
@@ -184,6 +198,13 @@ export function SwapDetailScreen({route, navigation}: any) {
     setShowConfirm(false);
     setSending(true);
     try {
+      const receiveAddress = receiveCoin ? activeKey.addresses[receiveCoin] : '';
+      // Snapshot incoming txs before broadcasting so a later new one can be
+      // recognised as the payout.
+      const baselineTxids =
+        receiveCoin && receiveAddress
+          ? await snapshotIncoming(receiveCoin, receiveAddress)
+          : null;
       const result = await sendTransaction({
         coin: sendCoin,
         fromAddress: activeKey.addresses[sendCoin],
@@ -204,11 +225,37 @@ export function SwapDetailScreen({route, navigation}: any) {
         balanceAtSend: balances[sendCoin]?.balanceRaw,
       });
 
-      Alert.alert(
-        t('swapDetail.swapSubmitted'),
-        t('swapDetail.swapSubmittedMsg', {inputAmount, sendTick, outputAmount, receiveTick, txid: result.txid}),
-        [{text: t('common.ok'), onPress: () => navigation.goBack()}],
-      );
+      if (receiveCoin && receiveAddress) {
+        addSwapOrder({
+          id: result.txid,
+          keyId: activeKey.id,
+          createdAt: Date.now(),
+          serviceId: service.id,
+          serviceName: service.stdName,
+          dealer: service.dealer,
+          gTick,
+          mTick,
+          sendCoin,
+          sendAddress: activeKey.addresses[sendCoin],
+          sendAmountRaw: String(rawAmount),
+          poolAddress: sendAddr,
+          confirmsNeeded:
+            parseInt(direction === 'buyMoney' ? p.gConfirm : p.mConfirm, 10) || 1,
+          depositSeen: false,
+          depositConfirms: 0,
+          receiveCoin,
+          receiveAddress,
+          expectedRaw: String(toRaw(outputAmount || '0', receiveDecimals)),
+          baselineTxids,
+        });
+        navigation.replace('SwapOrder', {orderId: result.txid});
+      } else {
+        Alert.alert(
+          t('swapDetail.swapSubmitted'),
+          t('swapDetail.swapSubmittedMsg', {inputAmount, sendTick, outputAmount, receiveTick, txid: result.txid}),
+          [{text: t('common.ok'), onPress: () => navigation.goBack()}],
+        );
+      }
     } catch (err: any) {
       Alert.alert(t('swapDetail.swapFailed'), err.message);
     } finally {

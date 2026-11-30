@@ -11,7 +11,10 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {getFCHLegacyApi} from '../api/api-registry';
 import {Avatar} from '../components/Avatar';
-import {formatAddress} from '../utils/format';
+import {formatAddress, formatCoinBalance} from '../utils/format';
+import {useAccountStore} from '../store/account-store';
+import {isOpen, swapStatus, useSwapStore} from '../store/swap-store';
+import {SwapStatusBadge} from '../components/SwapStatusBadge';
 import {colors, spacing, fontSize} from '../utils/theme';
 import {useT} from '../i18n';
 
@@ -41,6 +44,39 @@ export interface SwapService {
   tCdd: number;
   birthTime: number;
   params: SwapParams;
+}
+
+const RECENT_DONE_LIMIT = 5;
+
+function MySwaps({onOpen}: {onOpen: (id: string) => void}) {
+  const t = useT();
+  const activeKeyId = useAccountStore(s => s.activeKeyId);
+  const orders = useSwapStore(s => s.orders);
+  const mine = orders.filter(o => o.keyId === activeKeyId);
+  const open = mine.filter(isOpen);
+  const done = mine.filter(o => !isOpen(o)).slice(0, RECENT_DONE_LIMIT);
+  if (open.length === 0 && done.length === 0) return null;
+
+  return (
+    <View style={styles.mySwaps}>
+      <Text style={styles.mySwapsTitle}>
+        {t('swapOrder.mySwaps')}
+        {open.length > 0 ? ` · ${t('swapOrder.inProgress', {count: open.length})}` : ''}
+      </Text>
+      {[...open, ...done].map(o => (
+        <TouchableOpacity key={o.id} style={styles.orderRow} onPress={() => onOpen(o.id)}>
+          <View style={{flex: 1, marginRight: spacing.sm}}>
+            <Text style={styles.orderAmounts} numberOfLines={1}>
+              {formatCoinBalance(o.sendAmountRaw, o.sendCoin)} {o.sendCoin} →{' '}
+              {formatCoinBalance(o.payoutRaw ?? o.expectedRaw, o.receiveCoin)} {o.receiveCoin}
+            </Text>
+            <Text style={styles.orderTime}>{new Date(o.createdAt).toLocaleString()}</Text>
+          </View>
+          <SwapStatusBadge status={swapStatus(o)} />
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
 }
 
 export function SwapListScreen({navigation, route}: any) {
@@ -164,6 +200,9 @@ export function SwapListScreen({navigation, route}: any) {
               </View>
             </TouchableOpacity>
           )}
+          ListHeaderComponent={
+            <MySwaps onOpen={id => navigation.navigate('SwapOrder', {orderId: id})} />
+          }
           ListEmptyComponent={
             <View style={styles.empty}>
               <Text style={styles.emptyText}>{t('swapList.empty')}</Text>
@@ -199,6 +238,37 @@ const styles = StyleSheet.create({
   list: {
     padding: spacing.lg,
     paddingTop: 0,
+  },
+  mySwaps: {
+    marginBottom: spacing.md,
+  },
+  mySwapsTitle: {
+    fontSize: fontSize.sm,
+    color: colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+    marginBottom: spacing.sm,
+  },
+  orderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  orderAmounts: {
+    fontSize: fontSize.md,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  orderTime: {
+    fontSize: fontSize.xs,
+    color: colors.textLight,
+    marginTop: 2,
   },
   card: {
     backgroundColor: colors.surface,
