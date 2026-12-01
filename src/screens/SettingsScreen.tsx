@@ -27,6 +27,7 @@ import {setProvider} from '../api/api-registry';
 import {useT, useI18nStore, LangSetting} from '../i18n';
 import {Avatar} from '../components/Avatar';
 import {BackupKeyModal} from '../components/BackupKeyModal';
+import {version as appVersion} from '../../package.json';
 
 const DESC_KEYS: Record<string, string> = {
   fch: 'settings.descFch',
@@ -482,7 +483,7 @@ export function SettingsScreen({navigation}: any) {
         <Text style={styles.sectionTitle}>{t('settings.about')}</Text>
         <View style={styles.infoRow}>
           <Text style={styles.infoLabel}>{t('settings.app')}</Text>
-          <Text style={styles.infoValue}>MyCoins v0.1.2</Text>
+          <Text style={styles.infoValue}>MyCoins v{appVersion}</Text>
         </View>
       </View>
 
