@@ -1,0 +1,14 @@
+{
+  "github": "nobodyoffc/MyCoins",
+  "codes": [
+    { "name": "MyCoins", "path": ".", "langs": ["TypeScript"],
+      "desc": "MyCoins: React Native multi-coin wallet for FCH, BTC, BCH, DOGE, ETH and ERC-20, with password-encrypted keys.",
+      "protocols": ["FAPI0", "FVEP0"] }
+  ],
+  "apps": [
+    { "stdName": "MyCoins", "asset": "MyCoins-*.apk", "os": "android", "types": ["wallet"],
+      "desc": "MyCoins for Android: a multi-coin wallet for FCH, BTC, BCH, DOGE, ETH and ERC-20 tokens.",
+      "localNames": { "en": "MyCoins for Android" },
+      "codes": ["MyCoins"], "protocols": ["FAPI0"] }
+  ]
+}
