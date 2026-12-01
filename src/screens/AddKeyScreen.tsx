@@ -13,6 +13,7 @@ import {useAccountStore} from '../store/account-store';
 import {KeyEntry} from '../account/keystore';
 import {colors, spacing, fontSize} from '../utils/theme';
 import {useT} from '../i18n';
+import {useSecureScreen} from '../utils/screen-security';
 import {QrScanIcon} from '../components/TabIcons';
 import {QrScannerModal} from '../components/QrScannerModal';
 import {SecretKdf, DEFAULT_SECRET_KDF} from '../crypto/kdf';
@@ -25,6 +26,8 @@ type ScanTarget = 'input' | 'cipherPassword';
 
 export function AddKeyScreen({navigation}: any) {
   const t = useT();
+  // A prikey is typed here in plain text.
+  useSecureScreen({warnOnScreenshot: true});
   const [mode, setMode] = useState<ImportMode>('random');
   const [inputValue, setInputValue] = useState('');
   const [cipherPassword, setCipherPassword] = useState('');

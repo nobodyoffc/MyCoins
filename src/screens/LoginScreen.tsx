@@ -14,10 +14,12 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAccountStore} from '../store/account-store';
 import {colors, spacing, fontSize} from '../utils/theme';
 import {useT} from '../i18n';
+import {useSecureScreen} from '../utils/screen-security';
 
 export function LoginScreen({navigation}: any) {
   const t = useT();
   const insets = useSafeAreaInsets();
+  useSecureScreen();
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const {login} = useAccountStore();

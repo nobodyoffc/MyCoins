@@ -20,6 +20,7 @@ import {verifyPassword} from '../account/account';
 import {formatCoinBalance, coinColor} from '../utils/format';
 import {colors, spacing, fontSize} from '../utils/theme';
 import {useT} from '../i18n';
+import {useSecureWhile} from '../utils/screen-security';
 import {QrScanIcon} from '../components/TabIcons';
 import {QrScannerModal} from '../components/QrScannerModal';
 
@@ -61,6 +62,7 @@ export function SendScreen({route, navigation}: any) {
   const [amount, setAmount] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const passwordModalShown = useSecureWhile(showPasswordModal);
   const [password, setPassword] = useState('');
   const [showAdvancedFee, setShowAdvancedFee] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
@@ -248,7 +250,7 @@ export function SendScreen({route, navigation}: any) {
       />
 
       <Modal
-        visible={showPasswordModal}
+        visible={passwordModalShown}
         transparent
         animationType="fade"
         onRequestClose={() => setShowPasswordModal(false)}>

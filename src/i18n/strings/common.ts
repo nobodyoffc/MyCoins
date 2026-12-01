@@ -18,6 +18,9 @@ export default {
     yes: 'Yes',
     no: 'No',
     select: 'Select…',
+    screenshotWarnTitle: 'Screenshot Contains a Secret',
+    screenshotWarnMsg:
+      'This screen can show your prikey. Anyone who sees the screenshot can spend its coins — delete it from Photos and from any cloud backup.',
   },
   zh: {
     save: '保存',
@@ -38,5 +41,8 @@ export default {
     yes: '是',
     no: '否',
     select: '请选择…',
+    screenshotWarnTitle: '截图含有私钥',
+    screenshotWarnMsg:
+      '此页面可能显示您的私钥。任何看到这张截图的人都可以花费其中的币 — 请从相册及云端备份中删除它。',
   },
 };

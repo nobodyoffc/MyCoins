@@ -1,7 +1,7 @@
 package com.mycoins_temp
 
+import android.os.Build
 import android.os.Bundle
-import android.view.WindowManager
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
@@ -30,10 +30,14 @@ class MainActivity : ReactActivity() {
     // null discards that state so React Navigation rebuilds the screens from JS.
     // See: https://github.com/software-mansion/react-native-screens#android
     super.onCreate(null)
-    // Prevent screenshots and screen recording for security
-    window.setFlags(
-      WindowManager.LayoutParams.FLAG_SECURE,
-      WindowManager.LayoutParams.FLAG_SECURE
-    )
+    // Screenshots are allowed except on screens that show or take a secret;
+    // those turn FLAG_SECURE on through ScreenSecurityModule. Re-apply its
+    // state in case this Activity was recreated while such a screen was open.
+    ScreenSecurityModule.apply(this)
+    // Keep balances and addresses out of the recent-apps thumbnail, which
+    // FLAG_SECURE used to blank. Only available from Android 13.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      setRecentsScreenshotEnabled(false)
+    }
   }
 }

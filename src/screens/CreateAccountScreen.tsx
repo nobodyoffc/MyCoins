@@ -13,10 +13,12 @@ import {useAccountStore} from '../store/account-store';
 import {deriveAccountId} from '../account/account';
 import {colors, spacing, fontSize} from '../utils/theme';
 import {useT} from '../i18n';
+import {useSecureScreen} from '../utils/screen-security';
 
 export function CreateAccountScreen({navigation, route}: any) {
   const t = useT();
   const insets = useSafeAreaInsets();
+  useSecureScreen();
   const initialPassword = route?.params?.password || '';
   const [password, setPassword] = useState(initialPassword);
   const [confirmPassword, setConfirmPassword] = useState(initialPassword);

@@ -20,6 +20,7 @@ import {snapshotIncoming, useSwapStore} from '../store/swap-store';
 import {SWAP_ACT_SUFFIX, specialSwapAct} from '../utils/swap-act';
 import {colors, spacing, fontSize} from '../utils/theme';
 import {useT} from '../i18n';
+import {useSecureWhile} from '../utils/screen-security';
 
 // Map ticker string to CoinType
 function tickerToCoinType(tick: string): CoinType | null {
@@ -57,6 +58,9 @@ export function SwapDetailScreen({route, navigation}: any) {
   const [outputAmount, setOutputAmount] = useState('');
   const [password, setPassword] = useState('');
   const [showConfirm, setShowConfirm] = useState(false);
+  // The password prompt is an in-screen overlay, not a Modal, so it needs no
+  // wait before showing.
+  useSecureWhile(showConfirm);
   const [sending, setSending] = useState(false);
 
   const swapFeeRate = parseFloat(p.swapFee || '0') + parseFloat(p.serviceFee || '0');

@@ -16,6 +16,7 @@ import {bytesToHex, encodeWIF} from '../crypto/encoding';
 import {encryptToHex} from '../crypto/aes';
 import {colors, spacing, fontSize} from '../utils/theme';
 import {useT} from '../i18n';
+import {useSecureWhile} from '../utils/screen-security';
 import {Avatar} from './Avatar';
 
 /** A key holds a secret that could still be lost, so it needs a backup. */
@@ -36,6 +37,8 @@ export function BackupKeyModal({visible, keyEntry, onClose}: Props) {
   const [showPrivateKey, setShowPrivateKey] = useState(false);
   // The confirm button only unlocks once the key has actually left the app.
   const [exported, setExported] = useState(false);
+  // Shown only once screenshots are blocked, since the prikey can be revealed.
+  const shown = useSecureWhile(visible, {warnOnScreenshot: true});
 
   // Never carry a revealed key across openings.
   useEffect(() => {
@@ -98,7 +101,7 @@ export function BackupKeyModal({visible, keyEntry, onClose}: Props) {
 
   return (
     <Modal
-      visible={visible}
+      visible={shown}
       transparent
       animationType="fade"
       onRequestClose={onClose}>
