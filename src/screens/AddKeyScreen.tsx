@@ -18,8 +18,9 @@ import {QrScanIcon} from '../components/TabIcons';
 import {QrScannerModal} from '../components/QrScannerModal';
 import {SecretKdf, DEFAULT_SECRET_KDF} from '../crypto/kdf';
 import {BackupKeyModal} from '../components/BackupKeyModal';
+import {MnemonicImportPanel} from '../components/MnemonicImportPanel';
 
-type ImportMode = 'random' | 'hex' | 'wif' | 'secret' | 'pubkey' | 'cipher';
+type ImportMode = 'random' | 'hex' | 'wif' | 'secret' | 'mnemonic' | 'pubkey' | 'cipher';
 
 // Which field a scan result should be written into.
 type ScanTarget = 'input' | 'cipherPassword';
@@ -46,8 +47,16 @@ export function AddKeyScreen({navigation}: any) {
       setInputValue(value);
     }
   };
-  const {keys, addRandomKey, importKeyHex, importKeyWIF, importKeyFromSecret, importPublicKey, importKeyCipher} =
-    useAccountStore();
+  const {
+    keys,
+    addRandomKey,
+    importKeyHex,
+    importKeyWIF,
+    importKeyFromSecret,
+    importPublicKey,
+    importKeyCipher,
+    importPrivateKeys,
+  } = useAccountStore();
   // Read from the store so the dialog sees the flag flip when it is marked backed up.
   const backupKey = keys.find(k => k.id === backupKeyId);
 
@@ -150,11 +159,24 @@ export function AddKeyScreen({navigation}: any) {
     handleAdd();
   };
 
+  // Keys ported from a mnemonic: the phrase is their backup, so no backup prompt.
+  const handleMnemonicImport = async (privKeys: Uint8Array[]) => {
+    const {added, skipped} = await importPrivateKeys(privKeys);
+    if (added.length === 0) {
+      Alert.alert(t('common.error'), t('addKey.mnemonicAllHere'));
+      return;
+    }
+    Alert.alert(t('addKey.success'), t('addKey.mnemonicDone', {added: added.length, skipped}), [
+      {text: t('common.ok'), onPress: () => navigation.goBack()},
+    ]);
+  };
+
   const modes: {key: ImportMode; label: string; desc: string}[] = [
     {key: 'random', label: t('addKey.modeRandomLabel'), desc: t('addKey.modeRandomDesc')},
     {key: 'hex', label: t('addKey.modeHexLabel'), desc: t('addKey.modeHexDesc')},
     {key: 'wif', label: t('addKey.modeWifLabel'), desc: t('addKey.modeWifDesc')},
     {key: 'secret', label: t('addKey.modeSecretLabel'), desc: t('addKey.modeSecretDesc')},
+    {key: 'mnemonic', label: t('addKey.modeMnemonicLabel'), desc: t('addKey.modeMnemonicDesc')},
     {key: 'pubkey', label: t('addKey.modePubkeyLabel'), desc: t('addKey.modePubkeyDesc')},
     {key: 'cipher', label: t('addKey.modeCipherLabel'), desc: t('addKey.modeCipherDesc')},
   ];
@@ -190,7 +212,9 @@ export function AddKeyScreen({navigation}: any) {
         {modes.find(m => m.key === mode)?.desc}
       </Text>
 
-      {mode !== 'random' && (
+      {mode === 'mnemonic' && <MnemonicImportPanel onImport={handleMnemonicImport} />}
+
+      {mode !== 'random' && mode !== 'mnemonic' && (
         <>
           <Text style={styles.label}>
             {mode === 'hex'
@@ -292,18 +316,20 @@ export function AddKeyScreen({navigation}: any) {
         </>
       )}
 
-      <TouchableOpacity
-        style={[styles.button, loading && styles.buttonDisabled]}
-        onPress={handleAddPress}
-        disabled={loading}>
-        {loading ? (
-          <ActivityIndicator color={colors.white} />
-        ) : (
-          <Text style={styles.buttonText}>
-            {mode === 'random' ? t('addKey.generateKey') : t('addKey.importKey')}
-          </Text>
-        )}
-      </TouchableOpacity>
+      {mode !== 'mnemonic' && (
+        <TouchableOpacity
+          style={[styles.button, loading && styles.buttonDisabled]}
+          onPress={handleAddPress}
+          disabled={loading}>
+          {loading ? (
+            <ActivityIndicator color={colors.white} />
+          ) : (
+            <Text style={styles.buttonText}>
+              {mode === 'random' ? t('addKey.generateKey') : t('addKey.importKey')}
+            </Text>
+          )}
+        </TouchableOpacity>
+      )}
 
       {kdfProgress !== null && (
         <Text style={styles.kdfProgress}>

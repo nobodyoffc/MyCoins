@@ -64,6 +64,7 @@ interface AccountState {
   ) => Promise<KeyEntry>;
   importPublicKey: (pubKeyHex: string) => Promise<KeyEntry>;
   importKeyCipher: (cipherJson: string, password: string) => Promise<KeyEntry>;
+  importPrivateKeys: (privKeys: Uint8Array[]) => Promise<{added: KeyEntry[]; skipped: number}>;
   markKeyBackedUp: (fchAddress: string) => Promise<void>;
   clearPendingBackup: () => void;
   removeKey: (fchAddress: string) => Promise<void>;
@@ -247,6 +248,16 @@ export const useAccountStore = create<AccountState>((set, get) => ({
     const entry = await keyManager.importKeyCipher(cipherJson, password);
     set({keys: keyManager.listKeys()});
     return entry;
+  },
+
+  importPrivateKeys: async (privKeys: Uint8Array[]) => {
+    const {keyManager} = get();
+    if (!keyManager) {
+      throw new Error('Not logged in');
+    }
+    const result = await keyManager.importPrivateKeys(privKeys);
+    set({keys: keyManager.listKeys()});
+    return result;
   },
 
   markKeyBackedUp: async (fchAddress: string) => {

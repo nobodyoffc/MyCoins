@@ -77,6 +77,34 @@ export class KeyManager {
     return entry;
   }
 
+  /**
+   * Keys ported from another wallet's mnemonic (Add Key → Mnemonic). A key
+   * already here is skipped rather than replaced. The phrase they came from is
+   * their backup, so they are not flagged as needing one.
+   */
+  async importPrivateKeys(
+    privKeys: Uint8Array[],
+  ): Promise<{added: KeyEntry[]; skipped: number}> {
+    const added: KeyEntry[] = [];
+    let skipped = 0;
+    for (const privKey of privKeys) {
+      const entry = {...this.createKeyEntry(privKey), backedUp: true};
+      if (this.keys.some(k => k.id === entry.id) || added.some(k => k.id === entry.id)) {
+        skipped++;
+        continue;
+      }
+      added.push(entry);
+    }
+    if (added.length > 0) {
+      this.keys.push(...added);
+      if (!this.activeKeyId) {
+        this.activeKeyId = added[0].id;
+      }
+      await this.saveKeys();
+    }
+    return {added, skipped};
+  }
+
   async importKeyHex(hex: string): Promise<KeyEntry> {
     const privKey = privateKeyFromHex(hex);
     const entry = this.createKeyEntry(privKey);
