@@ -70,10 +70,9 @@ export const ALL_COINS = Object.values(COINS);
 export const UTXO_COINS = ALL_COINS.filter(c => c.model === 'utxo');
 export const ACCOUNT_COINS = ALL_COINS.filter(c => c.model === 'account');
 
-// Coins hidden from the UI and skipped during balance refresh. BCH is parked
-// here until its provider story is sorted out in a later version. Remove it to
-// re-enable everywhere (dashboard list, settings, balance fetching).
-export const HIDDEN_COINS: CoinType[] = [CoinType.BCH];
+// Coins hidden from the UI and skipped during balance refresh. Add a coin
+// here to hide it everywhere (dashboard list, settings, balance fetching).
+export const HIDDEN_COINS: CoinType[] = [];
 
 export function isCoinHidden(coin: CoinType): boolean {
   return HIDDEN_COINS.includes(coin);
