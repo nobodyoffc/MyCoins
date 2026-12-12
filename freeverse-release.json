@@ -9,6 +9,6 @@
     { "stdName": "MyCoins", "asset": "MyCoins-*.apk", "local": "android/app/build/outputs/apk/release/app-release.apk", "os": "android", "types": ["wallet"],
       "desc": "MyCoins for Android: a multi-coin wallet for FCH, BTC, BCH, DOGE, ETH and ERC-20 tokens.",
       "localNames": { "en": "MyCoins for Android" },
-      "codes": ["MyCoins"], "protocols": ["FAPI0"] }
+      "codes": ["MyCoins for Android"], "protocols": ["FAPI0"] }
   ]
 }
