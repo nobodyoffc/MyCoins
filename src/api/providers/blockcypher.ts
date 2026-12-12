@@ -18,17 +18,26 @@ export class BlockCypherAPI implements CoinAPI {
   private chain: string;
   private baseUrl: string;
   private timeout: number;
+  private token: string;
 
   constructor(coin: CoinType, config?: Partial<APIConfig>) {
     this.coin = coin;
     this.chain = CHAIN_MAP[coin] || 'btc/main';
     this.baseUrl = config?.baseUrl || 'https://api.blockcypher.com/v1';
     this.timeout = config?.timeout || 15000;
+    this.token = config?.apiKey?.trim() || '';
+  }
+
+  /** Append the user's API token, if set (BlockCypher's `?token=` param). */
+  private withToken(url: string): string {
+    if (!this.token) return url;
+    const sep = url.includes('?') ? '&' : '?';
+    return `${url}${sep}token=${encodeURIComponent(this.token)}`;
   }
 
   private async fetchJson(path: string): Promise<any> {
     const url = `${this.baseUrl}/${this.chain}${path}`;
-    const resp = await fetchWithTimeout(url, {}, this.timeout);
+    const resp = await fetchWithTimeout(this.withToken(url), {}, this.timeout);
     if (!resp.ok) {
       throw new Error(`BlockCypher error: ${resp.status} ${resp.statusText}`);
     }
@@ -66,7 +75,7 @@ export class BlockCypherAPI implements CoinAPI {
 
   async broadcastTransaction(rawHex: string): Promise<string> {
     const resp = await fetchWithTimeout(
-      `${this.baseUrl}/${this.chain}/txs/push`,
+      this.withToken(`${this.baseUrl}/${this.chain}/txs/push`),
       {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
