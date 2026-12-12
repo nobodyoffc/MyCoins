@@ -9,6 +9,7 @@ import {
   Alert,
   Modal,
   FlatList,
+  Linking,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAccountStore} from '../store/account-store';
@@ -53,7 +54,6 @@ interface Preset {
   url: string;
   provider: 'blockcypher' | 'blockchair' | 'blockbook' | 'ethereum' | 'fch';
   showApiKey: boolean;
-  apiKeyLabel?: string;
   default?: boolean;
 }
 
@@ -112,15 +112,23 @@ const ALL_API_GROUPS = [
     color: coinColor(CoinType.ETH),
     desc: 'Ethereum JSON-RPC for balances and broadcasting.',
     presets: [
-      {key: 'publicnode', label: 'PublicNode', url: 'https://ethereum-rpc.publicnode.com', provider: 'ethereum', showApiKey: true, apiKeyLabel: 'Etherscan API Key (for TX history)', default: true},
-      {key: 'ankr', label: 'Ankr', url: 'https://rpc.ankr.com/eth', provider: 'ethereum', showApiKey: true, apiKeyLabel: 'Etherscan API Key (for TX history)'},
-      {key: 'custom', label: 'Custom URL…', url: '', provider: 'ethereum', showApiKey: true, apiKeyLabel: 'Etherscan API Key (for TX history)'},
+      // RPC node: balances, nonce, gas and broadcast. It can't list past
+      // transactions — history always comes from Etherscan (see below).
+      // Ankr was dropped: its public endpoint now requires a key in the URL
+      // (use Custom URL with https://rpc.ankr.com/eth/<key> instead).
+      {key: 'publicnode', label: 'PublicNode', url: 'https://ethereum-rpc.publicnode.com', provider: 'ethereum', showApiKey: false, default: true},
+      {key: 'custom', label: 'Custom URL…', url: '', provider: 'ethereum', showApiKey: false},
     ] as Preset[],
   },
 ];
 
 // Groups whose coins are all hidden are dropped from the settings UI.
 const API_GROUPS = ALL_API_GROUPS.filter(g => g.coins.some(c => !isCoinHidden(c)));
+
+// Transaction history for the ETH group (ETH, USDT, USDC). Its API key is
+// stored as the ETH endpoint's apiKey.
+const ETHERSCAN_URL = 'https://api.etherscan.io/v2/api';
+const ETHERSCAN_KEY_PAGE = 'https://etherscan.io/myapikey';
 
 function getDefaultPresetKey(group: typeof API_GROUPS[0]): string {
   return group.presets.find(p => p.default)?.key || group.presets[0].key;
@@ -164,7 +172,11 @@ export function SettingsScreen({navigation}: any) {
       const firstCoin = group.coins[0];
       const endpoint = apiEndpoints[firstCoin];
       const savedPreset = apiProviderTypes[group.key];
-      const presetKey = savedPreset || getDefaultPresetKey(group);
+      // A preset saved by an older version may no longer exist (e.g. Ankr).
+      const presetKey =
+        savedPreset && group.presets.some(p => p.key === savedPreset)
+          ? savedPreset
+          : getDefaultPresetKey(group);
       const preset = group.presets.find(p => p.key === presetKey);
       initialPresets[group.key] = presetKey;
       initial[group.key] = {
@@ -413,11 +425,7 @@ export function SettingsScreen({navigation}: any) {
 
             {(activePreset?.showApiKey ?? false) && (
               <>
-                <Text style={styles.fieldLabel}>
-                  {activePreset?.apiKeyLabel
-                    ? t('settings.apiKeyEtherscan')
-                    : t('settings.apiKeyOptional')}
-                </Text>
+                <Text style={styles.fieldLabel}>{t('settings.apiKeyOptional')}</Text>
                 <TextInput
                   style={[styles.input, styles.monoInput]}
                   value={state.apiKey}
@@ -428,6 +436,29 @@ export function SettingsScreen({navigation}: any) {
                   autoCorrect={false}
                 />
               </>
+            )}
+
+            {group.key === 'eth' && (
+              <View style={styles.subSection}>
+                <Text style={styles.subSectionTitle}>{t('settings.etherscanTitle')}</Text>
+                <Text style={styles.presetUrl}>{ETHERSCAN_URL}</Text>
+                <Text style={styles.fieldLabel}>{t('settings.etherscanKey')}</Text>
+                <TextInput
+                  style={[styles.input, styles.monoInput]}
+                  value={state.apiKey}
+                  onChangeText={v => updateGroup(group.key, 'apiKey', v)}
+                  placeholder={t('settings.etherscanPlaceholder')}
+                  placeholderTextColor={colors.textLight}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <Text style={styles.apiCardDesc}>
+                  {t('settings.etherscanHint')}{' '}
+                  <Text style={styles.link} onPress={() => Linking.openURL(ETHERSCAN_KEY_PAGE)}>
+                    etherscan.io/myapikey
+                  </Text>
+                </Text>
+              </View>
             )}
 
             <TouchableOpacity
@@ -614,6 +645,22 @@ const styles = StyleSheet.create({
   dropdownArrow: {
     fontSize: fontSize.xs,
     color: colors.textLight,
+  },
+  subSection: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    paddingTop: spacing.md,
+    marginTop: spacing.xs,
+  },
+  subSectionTitle: {
+    fontSize: fontSize.sm,
+    fontWeight: '600',
+    color: colors.text,
+    marginBottom: spacing.xs,
+  },
+  link: {
+    color: colors.primary,
+    textDecorationLine: 'underline',
   },
   presetUrl: {
     fontSize: fontSize.xs,

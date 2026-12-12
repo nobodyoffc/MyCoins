@@ -255,7 +255,10 @@ export function RootNavigator() {
         bchProviderType: settings.apiProviderTypes.bch,
         bchBaseUrl: bchEndpoint?.baseUrl,
         bchApiKey: bchEndpoint?.apiKey,
-        ethRpcUrl: ethEndpoint?.baseUrl,
+        // The dropped Ankr preset (keyless URL now rejected) falls back to the
+        // default RPC; a custom Ankr URL with a key is kept.
+        ethRpcUrl:
+          settings.apiProviderTypes.eth === 'ankr' ? undefined : ethEndpoint?.baseUrl,
         etherscanApiKey: ethEndpoint?.apiKey,
       });
     });
