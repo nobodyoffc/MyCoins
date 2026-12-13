@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {
   View,
   Text,
@@ -19,9 +19,15 @@ import {
   estimateUtxoFee,
   fetchUtxos,
   broadcastRaw,
+  fetchRawTx,
   parseAmountSats,
+  amountFromRaw,
+  maxUtxoSend,
+  maxAccountSend,
+  MAX_SEND_INPUTS,
 } from '../coins/send-service';
 import {
+  attachPrevTxs,
   buildSafeRequest,
   canSignWithSafe,
   checkSignedTx,
@@ -59,6 +65,21 @@ function addressFromScan(value: string): string {
     ? trimmed.slice(trimmed.indexOf(':') + 1)
     : trimmed;
   return withoutScheme.split('?')[0].trim();
+}
+
+/** The payment being confirmed: the amount large and the whole address, never cut short. */
+function PaymentHighlight({amount, to, color}: {amount: string; to: string; color: string}) {
+  const t = useT();
+  return (
+    <View style={[styles.payBox, {borderColor: color, backgroundColor: color + '12'}]}>
+      <Text style={styles.payLabel}>{t('send.payAmount')}</Text>
+      <Text style={styles.payAmount}>{amount}</Text>
+      <Text style={[styles.payLabel, styles.payLabelGap]}>{t('send.payTo')}</Text>
+      <Text style={styles.payAddress} selectable>
+        {to}
+      </Text>
+    </View>
+  );
 }
 
 export function SendScreen({route, navigation}: any) {
@@ -108,8 +129,47 @@ export function SendScreen({route, navigation}: any) {
   const chosenRate =
     Number.isInteger(parsedRate) && parsedRate > 0 ? parsedRate : defaultFeeRate;
   const effectiveFeeRate = Math.max(chosenRate, minFeeRate);
-  // Estimate for a typical 1-input / 2-output transaction.
-  const estFeeRaw = String(estimateUtxoFee(effectiveFeeRate));
+  // "Max": every coin of the sender (UTXO coins), kept so the send spends exactly
+  // these; the amount follows the fee rate. Typing an amount ends it.
+  const [maxPool, setMaxPool] = useState<any[] | null>(null);
+  const maxPlan = useMemo(() => {
+    if (!maxPool) return null;
+    try {
+      return maxUtxoSend(coin, maxPool, effectiveFeeRate, isWatchOnly);
+    } catch {
+      return null;
+    }
+  }, [maxPool, coin, effectiveFeeRate, isWatchOnly]);
+  useEffect(() => {
+    if (maxPool) setAmount(maxPlan ? amountFromRaw(maxPlan.amountSats, config.decimals) : '');
+  }, [maxPool, maxPlan, config.decimals]);
+  // Estimate for a typical 1-input / 2-output transaction; for Max, its own fee.
+  const estFeeRaw = maxPlan ? String(maxPlan.fee) : String(estimateUtxoFee(effectiveFeeRate));
+
+  // The sender's address: on BTC, Safe signs from the key's bc1q… address.
+  const senderAddress = () =>
+    coin === CoinType.BTC && isWatchOnly
+      ? btcAddressPair(balance.address)?.segwit ?? balance.address
+      : balance.address;
+
+  const handleMax = async () => {
+    setLoading(true);
+    try {
+      if (isUtxo) {
+        const utxos = await fetchUtxos(coin, senderAddress(), '');
+        // Throws when the coins can't pay the fee.
+        maxUtxoSend(coin, utxos, effectiveFeeRate, isWatchOnly);
+        setMaxPool(utxos);
+      } else {
+        setMaxPool(null);
+        setAmount(amountFromRaw(await maxAccountSend(coin, balance.balanceRaw), config.decimals));
+      }
+    } catch (err: any) {
+      Alert.alert(t('common.error'), err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSend = async () => {
     if (!recipient.trim()) {
@@ -143,30 +203,25 @@ export function SendScreen({route, navigation}: any) {
     setLoading(true);
     try {
       const amountStr = amount.trim();
-      // BTC: Safe signs the bc1q… coins only, so only they are listed.
-      const btc = coin === CoinType.BTC;
-      const fromAddress = btc ? btcAddressPair(balance.address)?.segwit ?? balance.address : balance.address;
-      // Coins on the classic 1… address that Safe can't spend yet.
-      const classicRaw = btc
-        ? balance.parts?.find(p => p.address !== fromAddress)?.balanceRaw ?? '0'
-        : '0';
-      const classicHint = btc && BigInt(classicRaw || '0') > 0n ? '\n\n' + t('send.safeBtcSegwitOnly') : '';
-      const utxos = await fetchUtxos(coin, fromAddress, amountStr, btc);
+      // BTC: the sender is the bc1q… address; coins of the classic 1… address of the
+      // same key are listed too, and go to Safe with their previous TXs.
+      const fromAddress = senderAddress();
+      const utxos = maxPlan ? maxPlan.utxos : await fetchUtxos(coin, fromAddress, amountStr);
       if (!utxos || utxos.length === 0) {
-        throw new Error(t('send.noCash') + classicHint);
+        throw new Error(t('send.noCash'));
       }
-      let built;
-      try {
-        built = buildSafeRequest({
-          coin,
-          fromAddress,
-          toAddress: recipient.trim(),
-          amountSats: parseAmountSats(amountStr, coin),
-          satPerByte: effectiveFeeRate,
-          utxos: utxos.map((u: any) => ({txid: u.txid, vout: u.vout, value: u.value, scriptPubKey: u.scriptPubKey})),
-        });
-      } catch (e: any) {
-        throw new Error(e.message + (/Insufficient/.test(e.message) ? classicHint : ''));
+      let built = buildSafeRequest({
+        coin,
+        fromAddress,
+        toAddress: recipient.trim(),
+        amountSats: parseAmountSats(amountStr, coin),
+        satPerByte: effectiveFeeRate,
+        utxos: utxos.map((u: any) => ({txid: u.txid, vout: u.vout, value: u.value, scriptPubKey: u.scriptPubKey})),
+      });
+      if (built.needPrevTxs.length > 0) {
+        const prevTxs: Record<string, string> = {};
+        for (const txid of built.needPrevTxs) prevTxs[txid] = await fetchRawTx(coin, txid);
+        built = attachPrevTxs(built, prevTxs);
       }
       setSignedParts([]);
       setSafeRequest(built);
@@ -286,6 +341,7 @@ export function SendScreen({route, navigation}: any) {
         amount: amountStr,
         privateKey: activeKey!.privateKey!,
         feeRate: isUtxo ? effectiveFeeRate : undefined,
+        utxos: maxPlan?.utxos,
       });
 
       // Add as pending TX for optimistic UI update
@@ -354,15 +410,66 @@ export function SendScreen({route, navigation}: any) {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.label}>{t('send.amountLabel', {ticker: config.ticker})}</Text>
+        <View style={styles.amountHeader}>
+          <Text style={styles.label}>{t('send.amountLabel', {ticker: config.ticker})}</Text>
+          <TouchableOpacity
+            style={[styles.maxButton, {borderColor: color}]}
+            onPress={handleMax}
+            disabled={loading}>
+            <Text style={[styles.maxButtonText, {color}]}>{t('send.max')}</Text>
+          </TouchableOpacity>
+        </View>
         <TextInput
           style={styles.input}
           value={amount}
-          onChangeText={setAmount}
+          onChangeText={v => {
+            setMaxPool(null);
+            setAmount(v);
+          }}
           placeholder="0.00"
           placeholderTextColor={colors.textLight}
           keyboardType="decimal-pad"
         />
+        {maxPlan && (
+          <View style={styles.maxNoteBox}>
+            <Text style={styles.maxNote}>
+              {t('send.maxNote', {
+                count: maxPlan.utxos.length,
+                total: formatCoinBalance(String(maxPlan.amountSats + maxPlan.fee), coin),
+                fee: formatCoinBalance(String(maxPlan.fee), coin),
+                ticker: config.ticker,
+              })}
+            </Text>
+            {maxPlan.small.count > 0 && (
+              <Text style={styles.maxNote}>
+                {t('send.maxSmall', {
+                  count: maxPlan.small.count,
+                  value: formatCoinBalance(String(maxPlan.small.value), coin),
+                  ticker: config.ticker,
+                })}
+              </Text>
+            )}
+            {maxPlan.over.count > 0 && (
+              <Text style={styles.maxNote}>
+                {t('send.maxOver', {
+                  count: maxPlan.over.count,
+                  value: formatCoinBalance(String(maxPlan.over.value), coin),
+                  ticker: config.ticker,
+                  max: MAX_SEND_INPUTS,
+                })}
+              </Text>
+            )}
+            {String(maxPlan.listedTotal) !== balance.balanceRaw && (
+              <Text style={styles.maxNote}>
+                {t(BigInt(maxPlan.listedTotal) > BigInt(balance.balanceRaw || '0') ? 'send.maxListedMore' : 'send.maxListed', {
+                  listed: formatCoinBalance(String(maxPlan.listedTotal), coin),
+                  balance: formatCoinBalance(balance.balanceRaw, coin),
+                  ticker: config.ticker,
+                })}
+              </Text>
+            )}
+          </View>
+        )}
 
         {isUtxo && (
           <View style={styles.feeInfo}>
@@ -439,14 +546,19 @@ export function SendScreen({route, navigation}: any) {
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>{t('send.safeConfirmTitle')}</Text>
             {safeRequest && signedReady && (
-              <Text style={styles.modalDesc}>
-                {t('send.safeConfirm', {
-                  amount: formatCoinBalance(String(safeRequest.request.outputs[0].value), coin),
-                  ticker: config.ticker,
-                  to: safeRequest.request.outputs[0].owner,
-                  fee: formatCoinBalance(String(signedReady.fee), coin),
-                })}
-              </Text>
+              <>
+                <PaymentHighlight
+                  amount={`${formatCoinBalance(String(safeRequest.request.outputs[0].value), coin)} ${config.ticker}`}
+                  to={safeRequest.request.outputs[0].owner}
+                  color={color}
+                />
+                <Text style={styles.modalDesc}>
+                  {t('send.safeConfirmFee', {
+                    fee: formatCoinBalance(String(signedReady.fee), coin),
+                    ticker: config.ticker,
+                  })}
+                </Text>
+              </>
             )}
             <TouchableOpacity
               style={[styles.button, {backgroundColor: color}]}
@@ -494,12 +606,23 @@ export function SendScreen({route, navigation}: any) {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>{t('send.confirmPassword')}</Text>
-            <Text style={styles.modalDesc}>
-              {t('send.sendTo', {amount, ticker: config.ticker})}
-            </Text>
-            <Text style={styles.modalAddress} numberOfLines={2}>
-              {recipient}
-            </Text>
+            {coin === CoinType.FCH ? (
+              <>
+                <Text style={styles.modalDesc}>
+                  {t('send.sendTo', {amount, ticker: config.ticker})}
+                </Text>
+                <Text style={styles.modalAddress} numberOfLines={2}>
+                  {recipient}
+                </Text>
+              </>
+            ) : (
+              <PaymentHighlight amount={`${amount.trim()} ${config.ticker}`} to={recipient.trim()} color={color} />
+            )}
+            {isUtxo && coin !== CoinType.FCH && (
+              <Text style={styles.modalDesc}>
+                {t('send.payFeeEstimate', {fee: formatCoinBalance(estFeeRaw, coin), ticker: config.ticker})}
+              </Text>
+            )}
             <TextInput
               style={styles.modalInput}
               value={password}
@@ -551,6 +674,31 @@ const styles = StyleSheet.create({
   },
   form: {
     padding: spacing.lg,
+  },
+  amountHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  maxButton: {
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 2,
+    marginBottom: spacing.sm,
+  },
+  maxButtonText: {
+    fontSize: fontSize.sm,
+    fontWeight: '600',
+  },
+  maxNoteBox: {
+    marginTop: -spacing.sm,
+    marginBottom: spacing.md,
+  },
+  maxNote: {
+    fontSize: fontSize.sm,
+    color: colors.textLight,
+    marginBottom: 2,
   },
   label: {
     fontSize: fontSize.md,
@@ -696,6 +844,30 @@ const styles = StyleSheet.create({
     fontSize: fontSize.md,
     color: colors.textSecondary,
     marginBottom: spacing.xs,
+  },
+  payBox: {
+    borderWidth: 2,
+    borderRadius: 10,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+  },
+  payLabel: {
+    fontSize: fontSize.sm,
+    color: colors.textSecondary,
+  },
+  payLabelGap: {
+    marginTop: spacing.sm,
+  },
+  payAmount: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: colors.text,
+  },
+  payAddress: {
+    fontSize: fontSize.md,
+    fontFamily: 'monospace',
+    fontWeight: 'bold',
+    color: colors.text,
   },
   modalAddress: {
     fontSize: fontSize.sm,

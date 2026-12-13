@@ -19,12 +19,14 @@ import {TxInput, selectUTXOs} from './utxo-common';
 import {
   bytesToHex,
   hexToBytes,
+  toBase58Check,
 } from '../crypto/encoding';
 import {doubleSha256} from '../crypto/hash';
 
 /**
- * Coins Safe can sign today. BTC only from the key's bc1q… (P2WPKH) address: classic
- * inputs need the previous TXs, which Safe doesn't take yet. DOGE and ETH/ERC-20 follow.
+ * Coins Safe can sign today. BTC from the key's bc1q… (P2WPKH) and classic 1… addresses;
+ * a classic input goes with its previous TX (`prevTxs`), as its signature doesn't commit
+ * to the amount. DOGE and ETH/ERC-20 follow.
  */
 export const SAFE_SIGNABLE: CoinType[] = [CoinType.FCH, CoinType.BCH, CoinType.BTC];
 
@@ -55,6 +57,11 @@ function isP2wpkh(script: Uint8Array): boolean {
   return script.length === 22 && script[0] === 0x00 && script[1] === 0x14;
 }
 
+/** The classic P2PKH script of the key behind a P2WPKH script. */
+function classicOf(p2wpkh: Uint8Array): Uint8Array {
+  return new Uint8Array([0x76, 0xa9, 0x14, ...p2wpkh.slice(2), 0x88, 0xac]);
+}
+
 export interface SafeRequestCash {
   birthTxId: string;
   birthIndex: number;
@@ -71,6 +78,8 @@ export interface SafeRequest {
   changeTo: string;
   /** Coin per KB, as Safe reads it. */
   feeRate: number;
+  /** BTC: the previous TX (hex) of each classic 1… input, by txid. */
+  prevTxs?: Record<string, string>;
 }
 
 // --- Addresses ---
@@ -101,7 +110,7 @@ export function buildSafeRequest(params: {
   amountSats: number;
   satPerByte: number;
   utxos: TxInput[];
-}): {request: SafeRequest; json: string; maxFee: number} {
+}): {request: SafeRequest; json: string; maxFee: number; needPrevTxs: string[]} {
   const {coin, fromAddress, toAddress, amountSats, satPerByte, utxos} = params;
   if (!canSignWithSafe(coin)) throw new Error(`Safe can't sign ${coin} yet`);
   outputScript(coin, toAddress); // throws on a bad address
@@ -119,12 +128,20 @@ export function buildSafeRequest(params: {
 
   let spendable = utxos;
   let selection: {selected: TxInput[]; fee: number};
+  // Each coin's address: the sender, or on BTC possibly the classic 1… of the same key.
+  let ownerOf = (_u: TxInput): string => fromAddress;
   if (coin === CoinType.BTC) {
-    // Only the bc1q… coins: Safe signs every input as P2WPKH of the sender.
-    spendable = utxos.filter(u => !u.scriptPubKey || sameBytes(hexToBytes(u.scriptPubKey), fromScript));
-    // Safe: 11 vB + 68 per input + outputs (31–43 vB) + 31 change. Estimating 68 per
-    // input and 3 x 34 + 10 for the rest stays above that for any recipient type.
-    selection = selectUTXOs(spendable, amountSats, satPerByte, 3, () => 68);
+    const classicScript = classicOf(fromScript);
+    const classicAddress = scriptToBtcClassic(classicScript);
+    const isClassic = (u: TxInput) => !!u.scriptPubKey && sameBytes(hexToBytes(u.scriptPubKey), classicScript);
+    // The key's coins only; a coin without its script is taken as the bc1q… one it was listed for.
+    spendable = utxos.filter(
+      u => !u.scriptPubKey || sameBytes(hexToBytes(u.scriptPubKey), fromScript) || isClassic(u),
+    );
+    ownerOf = u => (isClassic(u) ? classicAddress : fromAddress);
+    // Safe: 11 vB + 68 per bc1q… input, 148 per classic one + outputs (31–43 vB) + 31
+    // change. The same input sizes and 3 x 34 + 10 for the rest stay above that.
+    selection = selectUTXOs(spendable, amountSats, satPerByte, 3, u => (isClassic(u) ? 148 : 68));
   } else {
     // MyCoins' estimate (148 B per input) is above Safe's (141 B for a Schnorr
     // input), so the coins picked here always cover the fee Safe will charge.
@@ -140,14 +157,52 @@ export function buildSafeRequest(params: {
       birthTxId: u.txid,
       birthIndex: u.vout,
       value: u.value,
-      owner: fromAddress,
+      owner: ownerOf(u),
     })),
     outputs: [{owner: toAddress.trim(), value: amountSats}],
     changeTo: fromAddress,
     feeRate: satPerByteToCoinPerKb(satPerByte),
   };
   // Change under dust goes to the fee, so the fee can reach the estimate plus dust.
-  return {request, json: JSON.stringify(request), maxFee: fee + (DUST[coin] ?? 546)};
+  const needPrevTxs = [
+    ...new Set(request.inputs.filter(i => i.owner !== fromAddress).map(i => i.birthTxId.toLowerCase())),
+  ];
+  return {request, json: JSON.stringify(request), maxFee: fee + (DUST[coin] ?? 546), needPrevTxs};
+}
+
+/**
+ * Adds the previous TXs of the request's classic BTC inputs, checking each one is the
+ * coin it claims (Safe checks again): it hashes to the txid, and its output pays the
+ * input's address exactly the input's value.
+ */
+export function attachPrevTxs<T extends {request: SafeRequest; json: string}>(
+  built: T,
+  prevTxs: Record<string, string>,
+): T {
+  const kept: Record<string, string> = {};
+  for (const inp of built.request.inputs) {
+    if (inp.owner === built.request.sender) continue;
+    const id = inp.birthTxId.toLowerCase();
+    const hex = prevTxs[id] ?? prevTxs[inp.birthTxId];
+    if (!hex) throw new Error(`Previous transaction ${id} is missing`);
+    const prev = parseTx(hexToBytes(hex.trim()));
+    const out = prev.outputs[inp.birthIndex];
+    if (
+      prev.txid !== id ||
+      !out ||
+      out.value !== inp.value ||
+      !sameBytes(out.script, addressToScript(CoinType.BTC, inp.owner))
+    ) {
+      throw new Error(`Previous transaction ${id} doesn't match the coin`);
+    }
+    kept[id] = hex.trim().toLowerCase();
+  }
+  const request = {...built.request, prevTxs: kept};
+  return {...built, request, json: JSON.stringify(request)};
+}
+
+function scriptToBtcClassic(script: Uint8Array): string {
+  return toBase58Check(script.slice(3, 23), 0x00);
 }
 
 /**
@@ -322,9 +377,10 @@ export function checkSignedTx(
     if (inp.txid.toLowerCase() !== want.birthTxId.toLowerCase() || inp.vout !== want.birthIndex) {
       throw new Error('Signed TX spends different coins');
     }
-    const signed = coin === CoinType.BTC
+    const classic = coin === CoinType.BTC && want.owner !== request.sender;
+    const signed = coin === CoinType.BTC && !classic
       ? inp.witness.length === 2 && inp.scriptSig.length === 0 // P2WPKH: [signature, pubkey]
-      : inp.scriptSig.length > 0;
+      : inp.scriptSig.length > 0 && inp.witness.length === 0; // <signature> <pubkey>
     if (!signed) throw new Error('Signed TX has an unsigned input');
   });
 

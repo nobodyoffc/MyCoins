@@ -1,4 +1,5 @@
 import {
+  attachPrevTxs,
   buildSafeRequest,
   checkSignedTx,
   joinSignedParts,
@@ -214,25 +215,69 @@ describe('Safe offline signing, BTC (bc1q)', () => {
     expect(() => checkSignedTx(BTC_SIGNED, other, CoinType.BTC, 1000)).toThrow('pays someone');
   });
 
-  test('builds a request from the bc1q coins only', () => {
-    const legacySpk = '76a914fc7250a211deddc70ee5a2738de5f07817351cef88ac';
-    const {request: r, maxFee} = buildSafeRequest({
+  const CLASSIC = '1Q1pE5vPGEEMqRcVRMbtBK842Y6Pzo6nK9';
+  const CLASSIC_SPK = '76a914fc7250a211deddc70ee5a2738de5f07817351cef88ac';
+  // Safe's BtcTxTest: a previous TX paying CLASSIC 50000 sat at index 0.
+  const PREV_HEX =
+    '0200000001cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc0300000000ffffffff' +
+    '0150c30000000000001976a914fc7250a211deddc70ee5a2738de5f07817351cef88ac00000000';
+  const PREV_TXID = 'db43c10bfd7db2f6b192ee801a5e525abf169e7543bfa50ef501e1a66e390a68';
+
+  test('builds a request from the key\'s bc1q and classic coins, not others', () => {
+    const built = buildSafeRequest({
       coin: CoinType.BTC,
       fromAddress: BTC_FROM,
       toAddress: '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2',
-      amountSats: 60000,
+      amountSats: 120000,
       satPerByte: 10,
       utxos: [
-        {txid: 'b'.repeat(64), vout: 0, value: 900000, scriptPubKey: legacySpk},
+        {txid: 'e'.repeat(64), vout: 0, value: 9000000, scriptPubKey: '76a91477bff20c60e522dfaa3350c39b030a5d004e839a88ac'},
+        {txid: PREV_TXID, vout: 0, value: 50000, scriptPubKey: CLASSIC_SPK},
         {txid: 'a'.repeat(64), vout: 1, value: 100000, scriptPubKey: BTC_SPK},
       ],
     });
+    const r = built.request;
     expect(r.chain).toBe('BTC');
-    expect(r.inputs).toEqual([{birthTxId: 'a'.repeat(64), birthIndex: 1, value: 100000, owner: BTC_FROM}]);
+    expect(r.inputs).toEqual([
+      {birthTxId: 'a'.repeat(64), birthIndex: 1, value: 100000, owner: BTC_FROM},
+      {birthTxId: PREV_TXID, birthIndex: 0, value: 50000, owner: CLASSIC},
+    ]);
     expect(r.changeTo).toBe(BTC_FROM);
     expect(r.feeRate).toBe(0.0001);
-    // 68 + 3 x 34 + 10 = 180 vB estimated, above Safe's 11 + 68 + 34 + 31 = 144.
-    expect(maxFee).toBe(1800 + 546);
+    // 68 + 148 + 3 x 34 + 10 = 328 vB estimated, above Safe's 11 + 68 + 148 + 34 + 31 = 292.
+    expect(built.maxFee).toBe(3280 + 546);
+    expect(built.needPrevTxs).toEqual([PREV_TXID]);
+
+    const withPrev = attachPrevTxs(built, {[PREV_TXID]: PREV_HEX});
+    expect(withPrev.request.prevTxs).toEqual({[PREV_TXID]: PREV_HEX});
+    expect(JSON.parse(withPrev.json).prevTxs[PREV_TXID]).toBe(PREV_HEX);
+    expect(() => attachPrevTxs(built, {})).toThrow('missing');
+    expect(() => attachPrevTxs(built, {[PREV_TXID]: PREV_HEX.replace('50c3', '60ea')})).toThrow("doesn't match");
+  });
+
+  test("accepts Safe's TX spending a bc1q and a classic coin", () => {
+    const MIXED =
+      '02000000000102aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0100000000ffffffff680a396ea6e101f5' +
+      '0ea5bf43759e16bf5a525e1a80ee92b1f6b27dfd0bc143db000000006b4830450221008f1d39440de4b2764c9c951a193cb48dac796b7c' +
+      '1cf527a866637353ea8e2d940220758653e41eeb579f57c497bf4155c9c5c62327d387f08b636fc67996a2e9910f0121034f355bdcb7cc' +
+      '0af728ef3cceb9615d90684bb5b2ca5f859ab0f0b704075871aaffffffff0460ea000000000000160014751e76e8199196d454941c45d1' +
+      'b3a323f1433bd6204e0000000000001976a91477bff20c60e522dfaa3350c39b030a5d004e839a88ac307500000000000017a914b472a2' +
+      '66d0bd89c13706a4132ccfb16f7c3b9fcb87dd9a000000000000160014fc7250a211deddc70ee5a2738de5f07817351cef02473044022047' +
+      'f94167d2db486b93beb46dd8aea056ef05183cbd2823be8801776ba942b3ea0220111682d0b6f46cd97aa47b5873b130ebb3cad26b6cc5' +
+      '4d4be65a709a5526f1f10121034f355bdcb7cc0af728ef3cceb9615d90684bb5b2ca5f859ab0f0b704075871aa0000000000';
+    const req: SafeRequest = {
+      ...BTC_REQUEST,
+      inputs: [BTC_REQUEST.inputs[0], {birthTxId: PREV_TXID, birthIndex: 0, value: 50000, owner: CLASSIC}],
+      prevTxs: {[PREV_TXID]: PREV_HEX},
+    };
+    expect(checkSignedTx(MIXED, req, CoinType.BTC, 355 + 546)).toEqual({
+      txid: '76a78bca0b4800e9d9057b0398ca35824d6d7133e5362b26c2bca8e5705b0e14',
+      fee: 355,
+      change: 39645,
+    });
+    // The classic input must carry a scriptSig, the bc1q one a witness.
+    const swapped = {...req, inputs: [{...req.inputs[0], owner: CLASSIC}, {...req.inputs[1], owner: BTC_FROM}]};
+    expect(() => checkSignedTx(MIXED, swapped, CoinType.BTC, 1000)).toThrow('unsigned input');
   });
 
   test('refuses a classic sender, Taproot and fee rates over 200 sat/vB', () => {
@@ -244,7 +289,7 @@ describe('Safe offline signing, BTC (bc1q)', () => {
       satPerByte: 10,
       utxos: [{txid: 'a'.repeat(64), vout: 1, value: 100000, scriptPubKey: BTC_SPK}],
     };
-    expect(() => buildSafeRequest({...base, fromAddress: '1Q1pE5vPGEEMqRcVRMbtBK842Y6Pzo6nK9'})).toThrow('bc1q');
+    expect(() => buildSafeRequest({...base, fromAddress: CLASSIC})).toThrow('bc1q');
     expect(() =>
       buildSafeRequest({...base, toAddress: 'bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0'}),
     ).toThrow();

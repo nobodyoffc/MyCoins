@@ -2,6 +2,8 @@ import {create} from 'zustand';
 import {CoinType, Transaction} from '../coins/types';
 import {fetchAllBalances, getProvider} from '../api/api-registry';
 import {btcAddressPair} from '../crypto/address';
+import {addressToScript} from '../coins/address-script';
+import {bytesToHex} from '../crypto/encoding';
 import {isCoinHidden} from '../coins/registry';
 import {formatCoinBalance} from '../utils/format';
 import {RequestTimeoutError} from '../api/http';
@@ -25,7 +27,7 @@ interface CoinBalance {
   parts?: {address: string; balanceRaw: string}[];
 }
 
-interface PendingTx {
+export interface PendingTx {
   txid: string;
   coin: CoinType;
   fromAddress: string;
@@ -39,6 +41,31 @@ interface PendingTx {
 }
 
 const PENDING_TX_EXPIRY = 60 * 60 * 1000; // 1 hour
+
+/**
+ * Whether `to` is an address of the key whose `coin` address is `own`: the same
+ * output script (any spelling of the address), or on BTC the key's other address.
+ */
+export function isOwnAddress(coin: CoinType, own: string, to: string): boolean {
+  if (!own || !to) return false;
+  if (coin === CoinType.ETH || coin === CoinType.USDT || coin === CoinType.USDC) {
+    return own.trim().toLowerCase() === to.trim().toLowerCase();
+  }
+  const pair = coin === CoinType.BTC ? btcAddressPair(own) : null;
+  const owns = pair ? [pair.segwit, pair.legacy] : [own];
+  try {
+    const target = bytesToHex(addressToScript(coin, to));
+    return owns.some(a => bytesToHex(addressToScript(coin, a)) === target);
+  } catch {
+    return false;
+  }
+}
+
+/** What a pending send takes from the balance: the fee, plus the amount unless it pays the key itself. */
+export function pendingOutflow(ptx: PendingTx, own: string): bigint {
+  const fee = BigInt(ptx.fee || '0');
+  return isOwnAddress(ptx.coin, own, ptx.toAddress) ? fee : BigInt(ptx.amount) + fee;
+}
 
 // Bumped whenever the wallet is cleared or switched to another key. A fetch that
 // started before the bump belongs to the previous key (or account) and is dropped,
@@ -298,13 +325,14 @@ export const useWalletStore = create<WalletState>((set, get) => ({
     }));
   },
 
-  // Display balance = API balance - pending outgoing amounts
+  // Display balance = API balance - what pending sends take (a send to the key itself: the fee)
   getDisplayBalance: (coin: CoinType): string => {
     const {balances, pendingTxs} = get();
     const apiBalance = BigInt(balances[coin]?.balanceRaw || '0');
+    const own = balances[coin]?.address || '';
     const pendingOut = pendingTxs
       .filter(ptx => ptx.coin === coin)
-      .reduce((sum, ptx) => sum + BigInt(ptx.amount) + BigInt(ptx.fee || '0'), 0n);
+      .reduce((sum, ptx) => sum + pendingOutflow(ptx, own), 0n);
     const display = apiBalance - pendingOut;
     return (display > 0n ? display : 0n).toString();
   },

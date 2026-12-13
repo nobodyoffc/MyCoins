@@ -54,6 +54,12 @@ export class BlockbookAPI implements CoinAPI {
     return String(json.balance ?? 0);
   }
 
+  async getRawTransaction(txid: string): Promise<string> {
+    const json = await this.fetchJson(`/tx/${txid}`);
+    if (typeof json.hex !== 'string') throw new Error('Blockbook returned no raw transaction');
+    return json.hex;
+  }
+
   async getUTXOs(address: string): Promise<UTXO[]> {
     const json = await this.fetchJson(`/utxo/${address}`);
     if (!Array.isArray(json)) {
