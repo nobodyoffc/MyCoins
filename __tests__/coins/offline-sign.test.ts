@@ -47,7 +47,7 @@ describe('Safe offline signing', () => {
     expect(canSignWithSafe(CoinType.BCH)).toBe(true);
     expect(canSignWithSafe(CoinType.FCH)).toBe(true);
     expect(canSignWithSafe(CoinType.BTC)).toBe(true);
-    expect(canSignWithSafe(CoinType.DOGE)).toBe(false);
+    expect(canSignWithSafe(CoinType.DOGE)).toBe(true);
     expect(canSignWithSafe(CoinType.ETH)).toBe(false);
   });
 

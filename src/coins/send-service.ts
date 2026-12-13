@@ -18,6 +18,7 @@ import {buildEthTransfer} from './eth/tx-builder';
 import {buildErc20Transfer, ERC20_CONTRACTS} from './erc20/tx-builder';
 import {getProvider} from '../api/api-registry';
 import {getT} from '../i18n';
+import {DUST} from './offline-sign';
 
 export interface SendParams {
   coin: CoinType;
@@ -101,7 +102,7 @@ export function maxUtxoSend(
   const total = sum(spend);
   const size = spend.reduce((s, u) => s + inputSize(u), 0) + outputCount * 34 + 10;
   const amountSats = total - size * satPerByte;
-  if (spend.length === 0 || amountSats <= 546) {
+  if (spend.length === 0 || amountSats <= (DUST[coin] ?? 546)) {
     throw new Error(getT()('send.insufficientFunds'));
   }
   return {

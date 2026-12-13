@@ -26,9 +26,9 @@ import {doubleSha256} from '../crypto/hash';
 /**
  * Coins Safe can sign today. BTC from the key's bc1q… (P2WPKH) and classic 1… addresses;
  * a classic input goes with its previous TX (`prevTxs`), as its signature doesn't commit
- * to the amount. DOGE and ETH/ERC-20 follow.
+ * to the amount, and so does every DOGE input. ETH/ERC-20 follow.
  */
-export const SAFE_SIGNABLE: CoinType[] = [CoinType.FCH, CoinType.BCH, CoinType.BTC];
+export const SAFE_SIGNABLE: CoinType[] = [CoinType.FCH, CoinType.BCH, CoinType.BTC, CoinType.DOGE];
 
 export function canSignWithSafe(coin: CoinType): boolean {
   return SAFE_SIGNABLE.includes(coin);
@@ -39,6 +39,7 @@ export const DUST: Partial<Record<CoinType, number>> = {
   [CoinType.FCH]: 1000,
   [CoinType.BCH]: 546,
   [CoinType.BTC]: 546,
+  [CoinType.DOGE]: 1000000, // 0.01 DOGE
 };
 
 /** Highest fee rate Safe signs, in sat/byte (sat/vB on BTC): Safe's TxChain.maxFeeRate. */
@@ -46,10 +47,19 @@ export const SAFE_MAX_FEE_RATE: Partial<Record<CoinType, number>> = {
   [CoinType.FCH]: 50,
   [CoinType.BCH]: 50,
   [CoinType.BTC]: 200,
+  [CoinType.DOGE]: 10000, // koinu/byte: 0.1 DOGE per KB, 10x the default
 };
 
 export function safeMaxFeeRate(coin: CoinType): number {
   return SAFE_MAX_FEE_RATE[coin] ?? 50;
+}
+
+/**
+ * True if an input of `owner` is signed with the legacy digest, which doesn't commit to its
+ * value, so Safe needs its previous TX: a classic 1… coin on BTC, every coin on DOGE.
+ */
+export function needsPrevTx(coin: CoinType, owner: string, sender: string): boolean {
+  return coin === CoinType.DOGE || (coin === CoinType.BTC && owner !== sender);
 }
 
 /** A BTC P2WPKH output script: OP_0 <20-byte key hash>. */
@@ -78,7 +88,7 @@ export interface SafeRequest {
   changeTo: string;
   /** Coin per KB, as Safe reads it. */
   feeRate: number;
-  /** BTC: the previous TX (hex) of each classic 1… input, by txid. */
+  /** BTC: the previous TX (hex) of each classic 1… input, by txid; DOGE: of every input. */
   prevTxs?: Record<string, string>;
 }
 
@@ -122,8 +132,11 @@ export function buildSafeRequest(params: {
     throw new Error('Amount is too small (dust)');
   }
   const maxRate = safeMaxFeeRate(coin);
-  if (!Number.isInteger(satPerByte) || satPerByte < 1 || satPerByte > maxRate) {
-    throw new Error(`Fee rate must be 1–${maxRate} sat/${coin === CoinType.BTC ? 'vB' : 'byte'}`);
+  // Safe's TxChain.minFeeRate: 1 sat/byte, 1000 koinu/byte (0.01 DOGE/KB) on DOGE.
+  const minRate = coin === CoinType.DOGE ? 1000 : 1;
+  if (!Number.isInteger(satPerByte) || satPerByte < minRate || satPerByte > maxRate) {
+    const unit = coin === CoinType.BTC ? 'sat/vB' : coin === CoinType.DOGE ? 'koinu/byte' : 'sat/byte';
+    throw new Error(`Fee rate must be ${minRate}–${maxRate} ${unit}`);
   }
 
   let spendable = utxos;
@@ -165,7 +178,9 @@ export function buildSafeRequest(params: {
   };
   // Change under dust goes to the fee, so the fee can reach the estimate plus dust.
   const needPrevTxs = [
-    ...new Set(request.inputs.filter(i => i.owner !== fromAddress).map(i => i.birthTxId.toLowerCase())),
+    ...new Set(
+      request.inputs.filter(i => needsPrevTx(coin, i.owner, fromAddress)).map(i => i.birthTxId.toLowerCase()),
+    ),
   ];
   return {request, json: JSON.stringify(request), maxFee: fee + (DUST[coin] ?? 546), needPrevTxs};
 }
@@ -180,8 +195,9 @@ export function attachPrevTxs<T extends {request: SafeRequest; json: string}>(
   prevTxs: Record<string, string>,
 ): T {
   const kept: Record<string, string> = {};
+  const coin = built.request.chain as CoinType;
   for (const inp of built.request.inputs) {
-    if (inp.owner === built.request.sender) continue;
+    if (!needsPrevTx(coin, inp.owner, built.request.sender)) continue;
     const id = inp.birthTxId.toLowerCase();
     const hex = prevTxs[id] ?? prevTxs[inp.birthTxId];
     if (!hex) throw new Error(`Previous transaction ${id} is missing`);
@@ -191,7 +207,7 @@ export function attachPrevTxs<T extends {request: SafeRequest; json: string}>(
       prev.txid !== id ||
       !out ||
       out.value !== inp.value ||
-      !sameBytes(out.script, addressToScript(CoinType.BTC, inp.owner))
+      !sameBytes(out.script, addressToScript(coin, inp.owner))
     ) {
       throw new Error(`Previous transaction ${id} doesn't match the coin`);
     }
