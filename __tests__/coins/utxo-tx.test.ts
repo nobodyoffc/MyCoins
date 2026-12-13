@@ -102,7 +102,7 @@ describe('signBtcTransaction', () => {
       outputs,
       privKey,
       pubKey,
-      decodeAddress,
+      a => p2pkhScript(decodeAddress(a)),
     );
 
     expect(result.rawHex).toBeTruthy();
@@ -135,7 +135,7 @@ describe('signBchTransaction (SIGHASH_FORKID)', () => {
       outputs,
       privKey,
       pubKey,
-      decodeAddress,
+      a => p2pkhScript(decodeAddress(a)),
       0, // forkId
     );
 

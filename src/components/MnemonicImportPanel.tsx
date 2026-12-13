@@ -13,7 +13,7 @@ import {colors, spacing, fontSize} from '../utils/theme';
 import {useT} from '../i18n';
 import {QrScanIcon} from './TabIcons';
 import {QrScannerModal} from './QrScannerModal';
-import {CoinType, pubKeyToAddress} from '../crypto/address';
+import {CoinType, pubKeyToAddress, pubKeyToBtcSegwitAddress} from '../crypto/address';
 import {getPublicKey} from '../crypto/keys';
 import {
   Bip39Error,
@@ -32,14 +32,16 @@ import {
  * Freer and Safe do. The user picks the path the old wallet used, pages
  * through its addresses shown the way that wallet showed them, and ticks the
  * ones to keep. Only the chains MyCoins handles are offered: a key from a
- * SegWit, LTC or TRX path would hold funds MyCoins can't see or spend. The
+ * nested SegWit (3…), Taproot, LTC or TRX path would hold funds MyCoins can't
+ * see or spend; native SegWit (BIP84, bc1q…) is offered. The
  * phrase is never saved.
  */
-type Coin = 'FID' | 'BTC' | 'BCH' | 'DOGE' | 'ETH';
-const COINS: Coin[] = ['FID', 'BTC', 'BCH', 'DOGE', 'ETH'];
+type Coin = 'FID' | 'BTC' | 'bc1q' | 'BCH' | 'DOGE' | 'ETH';
+const COINS: Coin[] = ['FID', 'BTC', 'bc1q', 'BCH', 'DOGE', 'ETH'];
 
 const PRESETS: {key: string; template: string | null}[] = [
   {key: 'presetBtc', template: "m/44'/0'/0'/0/i"},
+  {key: 'presetBtcSegwit', template: "m/84'/0'/0'/0/i"},
   {key: 'presetBch', template: "m/44'/145'/0'/0/i"},
   {key: 'presetDoge', template: "m/44'/3'/0'/0/i"},
   {key: 'presetEth', template: "m/44'/60'/0'/0/i"},
@@ -56,6 +58,8 @@ function addressOf(pubKey: Uint8Array, coin: Coin): string {
       return pubKeyToAddress(pubKey, CoinType.FCH);
     case 'BTC':
       return pubKeyToAddress(pubKey, CoinType.BTC);
+    case 'bc1q':
+      return pubKeyToBtcSegwitAddress(pubKey);
     case 'BCH':
       return pubKeyToAddress(pubKey, CoinType.BCH);
     case 'DOGE':

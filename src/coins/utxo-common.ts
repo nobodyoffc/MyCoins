@@ -122,7 +122,7 @@ export function p2pkhScriptFromAddress(
 
 // --- DER signature encoding ---
 
-function encodeDER(r: Uint8Array, s: Uint8Array): Uint8Array {
+export function encodeDER(r: Uint8Array, s: Uint8Array): Uint8Array {
   // Trim leading zeros but ensure high bit doesn't make it negative
   function trimAndPad(v: Uint8Array): Uint8Array {
     let start = 0;
@@ -184,19 +184,23 @@ export function selectUTXOs(
   targetAmount: number,
   feeRate: number, // sat/byte
   outputCount: number = 2, // target + change
+  // Bytes each input adds; BTC P2WPKH inputs are smaller (see btc/segwit.ts).
+  inputSize: (u: TxInput) => number = () => 148,
 ): {selected: TxInput[]; fee: number} {
   // Sort by value descending
   const sorted = [...utxos].sort((a, b) => b.value - a.value);
 
   const selected: TxInput[] = [];
   let totalInput = 0;
+  let inputBytes = 0;
 
   for (const utxo of sorted) {
     selected.push(utxo);
     totalInput += utxo.value;
+    inputBytes += inputSize(utxo);
 
-    // Estimate tx size: ~148 bytes per input + ~34 bytes per output + ~10 overhead
-    const estimatedSize = selected.length * 148 + outputCount * 34 + 10;
+    // Estimate tx size: inputs + ~34 bytes per output + ~10 overhead
+    const estimatedSize = inputBytes + outputCount * 34 + 10;
     const fee = estimatedSize * feeRate;
 
     if (totalInput >= targetAmount + fee) {
@@ -216,7 +220,8 @@ export function signBtcTransaction(
   outputs: TxOutput[],
   privateKey: Uint8Array,
   publicKey: Uint8Array,
-  decodeAddress: (addr: string) => Uint8Array,
+  // The output script for an address, checked for the coin (see address-script.ts).
+  outputScript: (addr: string) => Uint8Array,
   txVersion: number = 2,
   lockTime: number = 0,
 ): SignedTxResult {
@@ -249,7 +254,7 @@ export function signBtcTransaction(
     preimage.writeVarInt(outputs.length);
     for (const out of outputs) {
       preimage.writeUint64LE(out.value);
-      const outScript = p2pkhScript(decodeAddress(out.address));
+      const outScript = outputScript(out.address);
       preimage.writeVarBytes(outScript);
     }
 
@@ -294,7 +299,7 @@ export function signBtcTransaction(
   tx.writeVarInt(outputs.length);
   for (const out of outputs) {
     tx.writeUint64LE(out.value);
-    const outScript = p2pkhScript(decodeAddress(out.address));
+    const outScript = outputScript(out.address);
     tx.writeVarBytes(outScript);
   }
 
@@ -322,7 +327,8 @@ export function signBchTransaction(
   outputs: TxOutput[],
   privateKey: Uint8Array,
   publicKey: Uint8Array,
-  decodeAddress: (addr: string) => Uint8Array,
+  // The output script for an address, checked for the coin (see address-script.ts).
+  outputScript: (addr: string) => Uint8Array,
   forkId: number = 0,
   txVersion: number = 2,
   lockTime: number = 0,
@@ -351,7 +357,7 @@ export function signBchTransaction(
   const outsWriter = new TxWriter();
   for (const out of outputs) {
     outsWriter.writeUint64LE(out.value);
-    const outScript = p2pkhScript(decodeAddress(out.address));
+    const outScript = outputScript(out.address);
     outsWriter.writeVarBytes(outScript);
   }
   const hashOutputs = doubleSha256(outsWriter.toBytes());
@@ -413,7 +419,7 @@ export function signBchTransaction(
   tx.writeVarInt(outputs.length);
   for (const out of outputs) {
     tx.writeUint64LE(out.value);
-    const outScript = p2pkhScript(decodeAddress(out.address));
+    const outScript = outputScript(out.address);
     tx.writeVarBytes(outScript);
   }
 

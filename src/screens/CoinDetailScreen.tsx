@@ -1,3 +1,4 @@
+import {FchApiNotice} from '../components/FchApiNotice';
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
@@ -78,12 +79,21 @@ export function CoinDetailScreen({ route, navigation }: any) {
           {balanceText}
           {hasAmount ? ` ${config.ticker}` : ''}
         </Text>
-        <Text style={styles.address} selectable>
-          {balance.address}
-        </Text>
+        {coin === CoinType.BTC && balance.parts ? (
+          balance.parts.map(part => (
+            <Text key={part.address} style={styles.address} selectable>
+              {part.address}: {formatCoinBalance(part.balanceRaw, coin)}
+            </Text>
+          ))
+        ) : (
+          <Text style={styles.address} selectable>
+            {balance.address}
+          </Text>
+        )}
       </View>
 
       <View style={styles.txSection}>
+        {coin === CoinType.FCH && <FchApiNotice />}
         <Text style={styles.txSectionTitle}>
           {t('coinDetail.transactions')}
         </Text>
@@ -192,7 +202,6 @@ export function CoinDetailScreen({ route, navigation }: any) {
         <TouchableOpacity
           style={[styles.actionButton, { backgroundColor: color }]}
           onPress={() => navigation.navigate('Send', { coin })}
-          disabled={activeKey?.isWatchOnly}
         >
           <Text style={styles.actionButtonText}>{t('coinDetail.send')}</Text>
         </TouchableOpacity>

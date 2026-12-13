@@ -12,7 +12,24 @@ import {
 } from 'react-native';
 import {CoinType} from '../coins/types';
 import {COINS} from '../coins/registry';
-import {sendTransaction, getMinFeeRate, DEFAULT_FEE_RATES, estimateUtxoFee} from '../coins/send-service';
+import {
+  sendTransaction,
+  getMinFeeRate,
+  DEFAULT_FEE_RATES,
+  estimateUtxoFee,
+  fetchUtxos,
+  broadcastRaw,
+  parseAmountSats,
+} from '../coins/send-service';
+import {
+  buildSafeRequest,
+  canSignWithSafe,
+  checkSignedTx,
+  joinSignedParts,
+  qrChunks,
+  orderSignedParts,
+} from '../coins/offline-sign';
+import {SafeSignModal} from '../components/SafeSignModal';
 import {useAccountStore} from '../store/account-store';
 import {useWalletStore} from '../store/wallet-store';
 import {useSettingsStore} from '../store/settings-store';
@@ -23,6 +40,10 @@ import {useT} from '../i18n';
 import {useSecureWhile} from '../utils/screen-security';
 import {QrScanIcon} from '../components/TabIcons';
 import {QrScannerModal} from '../components/QrScannerModal';
+import {PasteSignedModal} from '../components/PasteSignedModal';
+import {addressProblem} from '../coins/address-script';
+
+const UTXO_ADDRESS_COINS = [CoinType.BTC, CoinType.BCH, CoinType.FCH, CoinType.DOGE];
 
 /**
  * Pull a plain address out of a scanned QR code.
@@ -67,6 +88,18 @@ export function SendScreen({route, navigation}: any) {
   const [showAdvancedFee, setShowAdvancedFee] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
   const [feeRateInput, setFeeRateInput] = useState(String(defaultFeeRate));
+  // Watch-only send signed by Safe: the request shown as QR, and Safe's signed TX scanned back.
+  const [safeRequest, setSafeRequest] = useState<ReturnType<typeof buildSafeRequest> | null>(null);
+  const [signedParts, setSignedParts] = useState<string[]>([]);
+  const [showSignedScanner, setShowSignedScanner] = useState(false);
+  const [showPasteSigned, setShowPasteSigned] = useState(false);
+  const [broadcasting, setBroadcasting] = useState(false);
+  // A checked signed TX waiting for the user's go-ahead, and the last problem to show.
+  // Both live in modals of their own: an Alert opened while one modal closes and
+  // another opens ends up behind the new modal on Android.
+  const [signedReady, setSignedReady] = useState<{hex: string; fee: number} | null>(null);
+  const [signError, setSignError] = useState<string | null>(null);
+  const isWatchOnly = !!activeKey?.isWatchOnly;
 
   // Rate that will actually be used: the typed value (or default), clamped to the
   // network floor. send-service applies the same clamp, so the preview can't lie.
@@ -82,18 +115,138 @@ export function SendScreen({route, navigation}: any) {
       Alert.alert(t('common.error'), t('send.enterRecipient'));
       return;
     }
+    if (UTXO_ADDRESS_COINS.includes(coin) && addressProblem(coin, recipient)) {
+      Alert.alert(t('common.error'), t('send.invalidAddress', {ticker: config.ticker}));
+      return;
+    }
     if (!amount.trim() || parseFloat(amount) <= 0) {
       Alert.alert(t('common.error'), t('send.enterValidAmount'));
       return;
     }
-    if (activeKey?.isWatchOnly) {
-      Alert.alert(t('common.error'), t('send.watchOnly'));
+    if (isWatchOnly) {
+      if (!canSignWithSafe(coin)) {
+        Alert.alert(t('common.error'), t('send.safeNotSignable', {ticker: config.ticker}));
+        return;
+      }
+      await startSafeSign();
       return;
     }
 
     // Show password confirmation modal
     setPassword('');
     setShowPasswordModal(true);
+  };
+
+  /** Picks the coins and shows the unsigned request for Safe. */
+  const startSafeSign = async () => {
+    setLoading(true);
+    try {
+      const amountStr = amount.trim();
+      const utxos = await fetchUtxos(coin, balance.address, amountStr);
+      if (!utxos || utxos.length === 0) {
+        throw new Error(t('send.noCash'));
+      }
+      const built = buildSafeRequest({
+        coin,
+        fromAddress: balance.address,
+        toAddress: recipient.trim(),
+        amountSats: parseAmountSats(amountStr, coin),
+        satPerByte: effectiveFeeRate,
+        utxos: utxos.map((u: any) => ({txid: u.txid, vout: u.vout, value: u.value})),
+      });
+      setSignedParts([]);
+      setSafeRequest(built);
+    } catch (err: any) {
+      Alert.alert(t('send.sendFailed'), err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const closeSafeSign = () => {
+    setSafeRequest(null);
+    setSignedParts([]);
+    setShowSignedScanner(false);
+    setShowPasteSigned(false);
+    setSignedReady(null);
+    setSignError(null);
+  };
+
+  /** One scanned code of Safe's signed TX; checks and offers to broadcast once whole. */
+  const handleSignedScanned = (value: string) => {
+    setShowSignedScanner(false);
+    acceptSignedParts([value]);
+  };
+
+  // Safe's "Copy Result" gives the whole signed TX; one code's text also works.
+  const handlePastedSigned = (hex: string) => {
+    setShowPasteSigned(false);
+    acceptSignedParts([hex]);
+  };
+
+  /** Adds signed-TX text (a scan, a paste, or codes read from images) and checks it once whole. */
+  const acceptSignedParts = (values: string[]) => {
+    if (!safeRequest) return;
+    setSignError(null);
+    const added = values.map(v => v.replace(/\s+/g, '')).filter(v => v.length > 0);
+    if (added.length === 0 || added.some(v => !/^[0-9a-fA-F]+$/.test(v))) {
+      setSignError(t('send.safeNotHex'));
+      return;
+    }
+    // After a whole TX (checked, or refused at the prompt) a new scan starts over.
+    const previous = joinSignedParts(signedParts).complete ? [] : signedParts;
+    const parts = [...previous, ...added];
+    // Images may be picked in any order; scans and pastes keep theirs.
+    const joined = orderSignedParts(parts);
+    if (!joined.complete) {
+      setSignedParts(parts);
+      return;
+    }
+    let checked: {txid: string; fee: number; change: number};
+    try {
+      checked = checkSignedTx(joined.hex, safeRequest.request, coin, safeRequest.maxFee);
+    } catch (err: any) {
+      setSignedParts([]);
+      setSignError(t('send.safeMismatch', {reason: err.message}));
+      return;
+    }
+    // Kept as one whole TX, so the next scan knows this set is finished.
+    setSignedParts([joined.hex]);
+    setSignedReady({hex: joined.hex, fee: checked.fee});
+  };
+
+  const broadcastSigned = async (rawHex: string, fee: number) => {
+    if (!safeRequest) return;
+    if (broadcasting) return;
+    const sent = safeRequest.request.outputs[0];
+    setSignedReady(null);
+    setLoading(true);
+    setBroadcasting(true);
+    try {
+      const txid = await broadcastRaw(coin, rawHex);
+      addPendingTx({
+        txid,
+        coin,
+        fromAddress: balance.address,
+        toAddress: sent.owner,
+        amount: String(sent.value),
+        fee: String(fee),
+        timestamp: Date.now(),
+        balanceAtSend: balance.balanceRaw,
+      });
+      closeSafeSign();
+      // After the modals have gone, so nothing covers it.
+      setTimeout(() => {
+        Alert.alert(t('send.transactionSent'), t('send.txid', {txid}), [
+          {text: t('common.ok'), onPress: () => navigation.goBack()},
+        ]);
+      }, 400);
+    } catch (err: any) {
+      setSignError(`${t('send.sendFailed')}: ${err.message}`);
+    } finally {
+      setLoading(false);
+      setBroadcasting(false);
+    }
   };
 
   const handleConfirmSend = async () => {
@@ -238,7 +391,9 @@ export function SendScreen({route, navigation}: any) {
           {loading ? (
             <ActivityIndicator color={colors.white} />
           ) : (
-            <Text style={styles.buttonText}>{t('send.sendTicker', {ticker: config.ticker})}</Text>
+            <Text style={styles.buttonText}>
+              {isWatchOnly ? t('send.safeSign') : t('send.sendTicker', {ticker: config.ticker})}
+            </Text>
           )}
         </TouchableOpacity>
       </View>
@@ -247,6 +402,74 @@ export function SendScreen({route, navigation}: any) {
         visible={showScanner}
         onClose={() => setShowScanner(false)}
         onScanned={value => setRecipient(addressFromScan(value))}
+      />
+
+      <SafeSignModal
+        visible={!!safeRequest && !showSignedScanner && !showPasteSigned && !broadcasting && !signedReady}
+        chunks={safeRequest ? qrChunks(safeRequest.json) : []}
+        text={safeRequest?.json ?? ''}
+        scannedParts={joinSignedParts(signedParts).complete ? 0 : signedParts.length}
+        error={signError}
+        color={color}
+        onScanSigned={() => setShowSignedScanner(true)}
+        onPasteSigned={() => setShowPasteSigned(true)}
+        onClose={closeSafeSign}
+      />
+
+      <Modal
+        visible={!!safeRequest && !!signedReady && !broadcasting}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSignedReady(null)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>{t('send.safeConfirmTitle')}</Text>
+            {safeRequest && signedReady && (
+              <Text style={styles.modalDesc}>
+                {t('send.safeConfirm', {
+                  amount: formatCoinBalance(String(safeRequest.request.outputs[0].value), coin),
+                  ticker: config.ticker,
+                  to: safeRequest.request.outputs[0].owner,
+                  fee: formatCoinBalance(String(signedReady.fee), coin),
+                })}
+              </Text>
+            )}
+            <TouchableOpacity
+              style={[styles.button, {backgroundColor: color}]}
+              onPress={() => signedReady && broadcastSigned(signedReady.hex, signedReady.fee)}>
+              <Text style={styles.buttonText}>{t('send.safeBroadcast')}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.confirmCancel} onPress={() => setSignedReady(null)}>
+              <Text style={styles.confirmCancelText}>{t('common.cancel')}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={broadcasting} transparent animationType="fade" onRequestClose={() => {}}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, styles.waitingBox]}>
+            <ActivityIndicator size="large" color={color} />
+            <Text style={styles.waitingText}>{t('send.safeBroadcasting')}</Text>
+          </View>
+        </View>
+      </Modal>
+
+      <PasteSignedModal
+        visible={!!safeRequest && showPasteSigned}
+        color={color}
+        onSubmit={handlePastedSigned}
+        onClose={() => setShowPasteSigned(false)}
+      />
+
+      <QrScannerModal
+        visible={showSignedScanner}
+        onClose={() => setShowSignedScanner(false)}
+        onScanned={handleSignedScanned}
+        onImages={values => {
+          setShowSignedScanner(false);
+          acceptSignedParts(values);
+        }}
       />
 
       <Modal
@@ -320,6 +543,24 @@ const styles = StyleSheet.create({
     color: colors.text,
     marginBottom: spacing.sm,
     fontWeight: '600',
+  },
+  confirmCancel: {
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+  },
+  confirmCancelText: {
+    color: colors.textSecondary,
+    fontSize: fontSize.md,
+  },
+  waitingBox: {
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.xl,
+  },
+  waitingText: {
+    fontSize: fontSize.md,
+    color: colors.text,
+    textAlign: 'center',
   },
   input: {
     backgroundColor: colors.surface,

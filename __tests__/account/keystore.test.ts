@@ -7,7 +7,7 @@ import {
 } from '../../src/account/keystore';
 import {createAccount} from '../../src/account/account';
 import {generateRandomPrivateKey, getPublicKey} from '../../src/crypto/keys';
-import {privateKeyToAddresses} from '../../src/crypto/address';
+import {privateKeyToAddresses, btcAddressPair} from '../../src/crypto/address';
 import {CoinType} from '../../src/coins/types';
 import {bytesToHex} from '../../src/crypto/encoding';
 
@@ -55,6 +55,18 @@ function createTestKeyEntry(): KeyEntry {
 
 describe('keystore', () => {
   const account = createAccount('test-password');
+
+  test('a key saved with its 1… BTC address loads with its bc1q… address', () => {
+    const entry = createTestKeyEntry();
+    const pair = btcAddressPair(entry.addresses[CoinType.BTC])!;
+    const old = encryptKeyEntry(
+      {...entry, addresses: {...entry.addresses, [CoinType.BTC]: pair.legacy}},
+      account.symkey,
+    );
+    const loaded = decryptKeyEntry(old, account.symkey);
+    expect(loaded.addresses[CoinType.BTC]).toBe(pair.segwit);
+    expect(loaded.addresses[CoinType.FCH]).toBe(entry.addresses[CoinType.FCH]);
+  });
 
   test('encrypt and decrypt key entry round-trip', () => {
     const entry = createTestKeyEntry();

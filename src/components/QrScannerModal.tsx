@@ -8,8 +8,11 @@ import {
   Platform,
   PermissionsAndroid,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import {Camera, CameraType} from 'react-native-camera-kit';
+import {launchImageLibrary} from 'react-native-image-picker';
+import RNQRGenerator from 'rn-qr-generator';
 import {colors, spacing, fontSize} from '../utils/theme';
 import {useT} from '../i18n';
 
@@ -17,15 +20,22 @@ interface QrScannerModalProps {
   visible: boolean;
   onClose: () => void;
   onScanned: (value: string) => void;
+  /**
+   * When given, a button loads QR codes from gallery images instead of the camera:
+   * several images may be chosen, and every code found is passed, in the order the
+   * images came back (the caller puts multi-part data in order).
+   */
+  onImages?: (values: string[]) => void;
 }
 
 type PermissionState = 'pending' | 'granted' | 'denied';
 
-export function QrScannerModal({visible, onClose, onScanned}: QrScannerModalProps) {
+export function QrScannerModal({visible, onClose, onScanned, onImages}: QrScannerModalProps) {
   const t = useT();
   const [permission, setPermission] = useState<PermissionState>('pending');
   // Guard against multiple onReadCode events firing before the modal closes.
   const handledRef = useRef(false);
+  const [readingImages, setReadingImages] = useState(false);
 
   useEffect(() => {
     if (!visible) {
@@ -82,6 +92,35 @@ export function QrScannerModal({visible, onClose, onScanned}: QrScannerModalProp
     onClose();
   };
 
+  const handleLoadImages = async () => {
+    if (!onImages || readingImages) return;
+    const picked = await launchImageLibrary({mediaType: 'photo', selectionLimit: 0});
+    const uris = (picked.assets ?? []).map(a => a.uri).filter((u): u is string => !!u);
+    if (picked.didCancel || uris.length === 0) return;
+    setReadingImages(true);
+    const values: string[] = [];
+    try {
+      for (const uri of uris) {
+        try {
+          const result = await RNQRGenerator.detect({uri});
+          values.push(...(result.values ?? []).map(v => v.trim()).filter(v => v.length > 0));
+        } catch {
+          // An image without a readable code is skipped.
+        }
+      }
+    } finally {
+      setReadingImages(false);
+    }
+    if (values.length === 0) {
+      Alert.alert(t('common.error'), t('scanner.noCodeInImages'));
+      return;
+    }
+    if (handledRef.current) return;
+    handledRef.current = true;
+    onImages(values);
+    onClose();
+  };
+
   return (
     <Modal
       visible={visible}
@@ -118,6 +157,15 @@ export function QrScannerModal({visible, onClose, onScanned}: QrScannerModalProp
           </View>
           <View style={styles.footer}>
             <Text style={styles.instruction}>{t('scanner.instruction')}</Text>
+            {onImages && (
+              <TouchableOpacity style={styles.cancelButton} onPress={handleLoadImages} disabled={readingImages}>
+                {readingImages ? (
+                  <Text style={styles.cancelText}>{t('scanner.readingImages')}</Text>
+                ) : (
+                  <Text style={styles.cancelText}>{t('scanner.loadImages')}</Text>
+                )}
+              </TouchableOpacity>
+            )}
             <TouchableOpacity style={styles.cancelButton} onPress={onClose}>
               <Text style={styles.cancelText}>{t('scanner.cancel')}</Text>
             </TouchableOpacity>

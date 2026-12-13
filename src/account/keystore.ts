@@ -1,3 +1,4 @@
+import {pubKeyToBtcSegwitAddress} from '../crypto/address';
 import {CoinType} from '../coins/types';
 import {encryptToHex, decryptFromHex} from '../crypto/aes';
 import {bytesToHex, hexToBytes} from '../crypto/encoding';
@@ -82,7 +83,11 @@ export function decryptKeyEntry(
     privateKey,
     publicKey: hexToBytes(encrypted.publicKey),
     isWatchOnly: encrypted.isWatchOnly,
-    addresses: encrypted.addresses,
+    // Keys saved before bc1q… became the BTC address carry the 1… one: recompute it.
+    addresses: {
+      ...encrypted.addresses,
+      [CoinType.BTC]: pubKeyToBtcSegwitAddress(hexToBytes(encrypted.publicKey)),
+    },
     // Watch-only keys hold no secret, so there is nothing to back up.
     backedUp: encrypted.backedUp ?? encrypted.isWatchOnly,
   };

@@ -1,3 +1,4 @@
+import {FchApiNotice} from '../components/FchApiNotice';
 import React, {useEffect} from 'react';
 import {
   View,
@@ -28,7 +29,7 @@ const COIN_ORDER: CoinType[] = [
 export function DashboardScreen({navigation}: any) {
   const t = useT();
   const insets = useSafeAreaInsets();
-  const {activeKeyId, keys} = useAccountStore();
+  const {activeKeyId, keys, currentAccount} = useAccountStore();
   const {balances, isLoading, initializeForKey, refreshBalances, getDisplayBalanceText, pendingTxs} = useWalletStore();
 
   const activeKey = keys.find(k => k.id === activeKeyId);
@@ -39,7 +40,7 @@ export function DashboardScreen({navigation}: any) {
       // Auto-refresh on key change
       setTimeout(() => refreshBalances(), 100);
     }
-  }, [activeKeyId]);
+  }, [activeKeyId, currentAccount?.id]);
 
   const handleCoinPress = (coin: CoinType) => {
     navigation.navigate('CoinDetail', {coin});
@@ -61,6 +62,7 @@ export function DashboardScreen({navigation}: any) {
         refreshControl={
           <RefreshControl refreshing={isLoading} onRefresh={handleRefresh} />
         }>
+        <FchApiNotice />
         {COIN_ORDER.map(coin => {
           const b = balances[coin];
           return (

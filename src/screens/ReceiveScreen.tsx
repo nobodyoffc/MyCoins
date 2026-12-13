@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useState} from 'react';
 import {
   View,
   Text,
@@ -15,6 +15,8 @@ import {useWalletStore} from '../store/wallet-store';
 import {coinColor} from '../utils/format';
 import {colors, spacing, fontSize} from '../utils/theme';
 import {useT} from '../i18n';
+import {btcAddressPair} from '../crypto/address';
+import {BtcAddressSwitch, BtcAddressKind} from '../components/BtcAddressSwitch';
 
 export function ReceiveScreen({route}: any) {
   const t = useT();
@@ -23,7 +25,10 @@ export function ReceiveScreen({route}: any) {
   const color = coinColor(coin);
 
   const {balances} = useWalletStore();
-  const address = balances[coin].address;
+  // BTC: the key's bc1q… address by default, or its classic 1… address.
+  const [btcKind, setBtcKind] = useState<BtcAddressKind>('segwit');
+  const btcPair = coin === CoinType.BTC ? btcAddressPair(balances[coin].address) : null;
+  const address = btcPair ? btcPair[btcKind] : balances[coin].address;
 
   const handleCopy = () => {
     Clipboard.setString(address);
@@ -46,6 +51,8 @@ export function ReceiveScreen({route}: any) {
       <View style={[styles.header, {backgroundColor: color + '15'}]}>
         <Text style={styles.coinName}>{t('receive.title', {coin: config.name})}</Text>
       </View>
+
+      {btcPair && <BtcAddressSwitch value={btcKind} onChange={setBtcKind} color={color} />}
 
       <View style={styles.qrContainer}>
         {address ? (

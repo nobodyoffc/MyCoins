@@ -1,6 +1,8 @@
 import {create} from 'zustand';
 import {CoinType, Transaction} from '../coins/types';
 import {fetchAllBalances, getProvider} from '../api/api-registry';
+import {btcAddressPair} from '../crypto/address';
+import {isCoinHidden} from '../coins/registry';
 import {formatCoinBalance} from '../utils/format';
 import {RequestTimeoutError} from '../api/http';
 import {getT} from '../i18n';
@@ -19,6 +21,8 @@ interface CoinBalance {
   // True once any fetch has succeeded this session. Lets an 'error' status
   // distinguish "show stale cached value + !" from "show bare !".
   hasCachedValue: boolean;
+  /** BTC: the balance of each of the key's addresses (bc1q… first, then 1…); the total is above. */
+  parts?: {address: string; balanceRaw: string}[];
 }
 
 interface PendingTx {
@@ -35,6 +39,11 @@ interface PendingTx {
 }
 
 const PENDING_TX_EXPIRY = 60 * 60 * 1000; // 1 hour
+
+// Bumped whenever the wallet is cleared or switched to another key. A fetch that
+// started before the bump belongs to the previous key (or account) and is dropped,
+// so a slow response can't paint the old balances over the new ones.
+let walletGeneration = 0;
 
 interface WalletState {
   balances: Record<CoinType, CoinBalance>;
@@ -124,6 +133,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
   },
 
   clearWallet: () => {
+    walletGeneration++;
     set({
       balances: {...initialBalances},
       transactions: {...initialTransactions},
@@ -135,6 +145,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
   },
 
   initializeForKey: (addresses) => {
+    walletGeneration++;
     const balances: Record<CoinType, CoinBalance> = {} as any;
     for (const coin of Object.values(CoinType)) {
       balances[coin] = emptyBalance(coin, addresses[coin] || '');
@@ -155,9 +166,31 @@ export const useWalletStore = create<WalletState>((set, get) => ({
       addresses[coin] = balances[coin].address;
     }
 
+    const generation = walletGeneration;
     set({isLoading: true});
     try {
-      const rawBalances = await fetchAllBalances(addresses);
+      const btcPair = addresses[CoinType.BTC] ? btcAddressPair(addresses[CoinType.BTC]) : null;
+      const [rawBalances, legacyRaw] = await Promise.all([
+        fetchAllBalances(addresses),
+        // The key's classic 1… address holds BTC too; it counts toward the total.
+        btcPair && !isCoinHidden(CoinType.BTC)
+          ? getProvider(CoinType.BTC).getBalance(btcPair.legacy).then(String, () => null)
+          : Promise.resolve('0'),
+      ]);
+      if (generation !== walletGeneration) return; // another key or account by now
+      let btcParts: {address: string; balanceRaw: string}[] | undefined;
+      if (btcPair) {
+        const segwitRaw = rawBalances[CoinType.BTC];
+        if (segwitRaw !== null && legacyRaw !== null) {
+          btcParts = [
+            {address: btcPair.segwit, balanceRaw: segwitRaw},
+            {address: btcPair.legacy, balanceRaw: legacyRaw},
+          ];
+          rawBalances[CoinType.BTC] = (BigInt(segwitRaw) + BigInt(legacyRaw)).toString();
+        } else {
+          rawBalances[CoinType.BTC] = null; // half a balance would look like a loss
+        }
+      }
       const prev = get().balances;
       const updated: Record<CoinType, CoinBalance> = {} as any;
       for (const coin of Object.values(CoinType)) {
@@ -174,6 +207,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
             address: addresses[coin],
             status: 'ok',
             hasCachedValue: true,
+            ...(coin === CoinType.BTC && btcParts ? {parts: btcParts} : {}),
           };
         }
       }
@@ -202,7 +236,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
         set({pendingTxs: remaining});
       }
     } finally {
-      set({isLoading: false});
+      if (generation === walletGeneration) set({isLoading: false});
     }
   },
 
@@ -210,10 +244,27 @@ export const useWalletStore = create<WalletState>((set, get) => ({
     const {balances} = get();
     const address = balances[coin]?.address;
     if (!address) return;
+    const generation = walletGeneration;
 
     try {
       const provider = getProvider(coin);
-      const txs = await provider.getTransactionHistory(address);
+      let txs: Transaction[];
+      const pair = coin === CoinType.BTC ? btcAddressPair(address) : null;
+      if (pair) {
+        // Both of the key's BTC addresses, newest first; a TX touching both is listed once.
+        const [a, b] = await Promise.all([
+          provider.getTransactionHistory(pair.segwit),
+          provider.getTransactionHistory(pair.legacy),
+        ]);
+        const seen = new Set<string>();
+        txs = [...a, ...b]
+          .filter(tx => (seen.has(tx.txid) ? false : (seen.add(tx.txid), true)))
+          // Unconfirmed TXs (no time yet) stay on top, as the providers list them.
+          .sort((x, y) => (y.timestamp || Infinity) - (x.timestamp || Infinity));
+      } else {
+        txs = await provider.getTransactionHistory(address);
+      }
+      if (generation !== walletGeneration) return;
       set(state => ({
         transactions: {...state.transactions, [coin]: txs},
         txErrors: {...state.txErrors, [coin]: undefined},
@@ -229,6 +280,7 @@ export const useWalletStore = create<WalletState>((set, get) => ({
         set({pendingTxs: remaining});
       }
     } catch (e: any) {
+      if (generation !== walletGeneration) return;
       // Keep existing txs; remember why, so the screen can say so.
       const msg =
         e instanceof RequestTimeoutError

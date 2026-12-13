@@ -58,7 +58,7 @@ describe('address derivation', () => {
   test('privateKeyToAddresses returns all coin types', () => {
     const addrs = privateKeyToAddresses(privKey);
     expect(Object.keys(addrs).length).toBe(7);
-    expect(addrs.BTC[0]).toBe('1');
+    expect(addrs.BTC).toMatch(/^bc1q/); // native SegWit; the key's 1… address is its pair
     expect(addrs.FCH[0]).toBe('F');
     expect(addrs.DOGE[0]).toBe('D');
     expect(addrs.BCH.startsWith('bitcoincash:')).toBe(true);

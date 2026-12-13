@@ -1,4 +1,5 @@
-import {fromBase58Check} from '../../crypto/encoding';
+import {addressToScript} from '../address-script';
+import {CoinType} from '../types';
 import {getPublicKey} from '../../crypto/keys';
 import {
   TxInput,
@@ -8,9 +9,8 @@ import {
   signBchTransaction,
 } from '../utxo-common';
 
-function decodeFchAddress(address: string): Uint8Array {
-  const {hash} = fromBase58Check(address);
-  return hash;
+function scriptFchOutput(address: string): Uint8Array {
+  return addressToScript(CoinType.FCH, address);
 }
 
 export function buildFchTransaction(params: {
@@ -44,7 +44,7 @@ export function buildFchTransaction(params: {
     outputs,
     privateKey,
     publicKey,
-    decodeFchAddress,
+    scriptFchOutput,
     0, // forkId
   );
 }

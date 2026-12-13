@@ -47,7 +47,7 @@ describe('KeyManager', () => {
     expect(entry.id[0]).toBe('F'); // FCH address
     expect(entry.privateKey).toBeTruthy();
     expect(entry.isWatchOnly).toBe(false);
-    expect(entry.addresses.BTC[0]).toBe('1');
+    expect(entry.addresses.BTC).toMatch(/^bc1q/);
     expect(entry.addresses.ETH.startsWith('0x')).toBe(true);
   });
 

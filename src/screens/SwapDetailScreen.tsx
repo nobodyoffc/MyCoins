@@ -1,3 +1,5 @@
+import {btcAddressPair} from '../crypto/address';
+import {BtcAddressSwitch, BtcAddressKind} from '../components/BtcAddressSwitch';
 import React, {useEffect, useState} from 'react';
 import {
   View,
@@ -62,6 +64,9 @@ export function SwapDetailScreen({route, navigation}: any) {
   // wait before showing.
   useSecureWhile(showConfirm);
   const [sending, setSending] = useState(false);
+  // BTC in a swap uses one of the key's two addresses, classic 1… by default: the
+  // swap pays from it (and only from it) and the payout is watched for on it.
+  const [btcKind, setBtcKind] = useState<BtcAddressKind>('legacy');
 
   const swapFeeRate = parseFloat(p.swapFee || '0') + parseFloat(p.serviceFee || '0');
 
@@ -151,7 +156,14 @@ export function SwapDetailScreen({route, navigation}: any) {
   // My balances
   const myGoodsRaw = goodsCoin ? getDisplayBalance(goodsCoin) : '0';
   const myMoneyRaw = moneyCoin ? getDisplayBalance(moneyCoin) : '0';
-  const mySendRaw = direction === 'buyMoney' ? myGoodsRaw : myMoneyRaw;
+  const btcPair = activeKey ? btcAddressPair(activeKey.addresses[CoinType.BTC] || '') : null;
+  const swapAddress = (c: CoinType | null | undefined) =>
+    !c || !activeKey ? '' : c === CoinType.BTC && btcPair ? btcPair[btcKind] : activeKey.addresses[c];
+  const btcPartRaw = balances[CoinType.BTC]?.parts?.find(x => x.address === swapAddress(CoinType.BTC))?.balanceRaw;
+  const mySendRaw =
+    sendCoin === CoinType.BTC && btcPartRaw !== undefined
+      ? btcPartRaw
+      : direction === 'buyMoney' ? myGoodsRaw : myMoneyRaw;
   const myReceiveRaw = direction === 'buyMoney' ? myMoneyRaw : myGoodsRaw;
 
   const price = gPoolRaw > 0 && mPoolRaw > 0
@@ -202,7 +214,8 @@ export function SwapDetailScreen({route, navigation}: any) {
     setShowConfirm(false);
     setSending(true);
     try {
-      const receiveAddress = receiveCoin ? activeKey.addresses[receiveCoin] : '';
+      const receiveAddress = swapAddress(receiveCoin);
+      const fromAddress = swapAddress(sendCoin);
       // Snapshot incoming txs before broadcasting so a later new one can be
       // recognised as the payout.
       const baselineTxids =
@@ -211,17 +224,18 @@ export function SwapDetailScreen({route, navigation}: any) {
           : null;
       const result = await sendTransaction({
         coin: sendCoin,
-        fromAddress: activeKey.addresses[sendCoin],
+        fromAddress,
         toAddress: sendAddr,
         amount: inputAmount,
         privateKey: activeKey.privateKey,
+        spendOnlyFrom: sendCoin === CoinType.BTC,
       });
 
       const rawAmount = toRaw(inputAmount, sendDecimals);
       addPendingTx({
         txid: result.txid,
         coin: sendCoin,
-        fromAddress: activeKey.addresses[sendCoin],
+        fromAddress,
         toAddress: sendAddr,
         amount: String(rawAmount),
         fee: '0',
@@ -240,7 +254,7 @@ export function SwapDetailScreen({route, navigation}: any) {
           gTick,
           mTick,
           sendCoin,
-          sendAddress: activeKey.addresses[sendCoin],
+          sendAddress: fromAddress,
           sendAmountRaw: String(rawAmount),
           poolAddress: sendAddr,
           confirmsNeeded:
@@ -365,6 +379,14 @@ export function SwapDetailScreen({route, navigation}: any) {
         </View>
       </View>
 
+      {(sendCoin === CoinType.BTC || receiveCoin === CoinType.BTC) && btcPair && (
+        <View>
+          <Text style={styles.feeLabel}>{t('swapDetail.btcAddress')}</Text>
+          <BtcAddressSwitch value={btcKind} onChange={setBtcKind} color={colors.primary} />
+          <Text style={styles.btcAddressText} selectable>{btcPair[btcKind]}</Text>
+        </View>
+      )}
+
       <TouchableOpacity
         style={[styles.swapButton, sending && styles.swapButtonDisabled]}
         onPress={handleSwap}
@@ -411,6 +433,12 @@ export function SwapDetailScreen({route, navigation}: any) {
 }
 
 const styles = StyleSheet.create({
+  btcAddressText: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    marginBottom: 12,
+  },
   container: {flex: 1, backgroundColor: colors.background},
   pairHeader: {
     alignItems: 'center', padding: spacing.lg, paddingBottom: spacing.md,

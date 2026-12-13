@@ -3,6 +3,9 @@
  * transactions for all supported coin types.
  */
 
+import {btcAddressPair} from '../crypto/address';
+import {addressToScript} from './address-script';
+import {bytesToHex} from '../crypto/encoding';
 import {CoinType} from './types';
 import {COINS} from './registry';
 import {TxInput} from './utxo-common';
@@ -22,6 +25,11 @@ export interface SendParams {
   amount: string; // human-readable amount (e.g. "0.5")
   privateKey: Uint8Array;
   feeRate?: number; // sat/byte for UTXO, ignored for ETH
+  /**
+   * BTC: spend only `fromAddress`'s coins (a swap pays from the address the user picked).
+   * Otherwise a BTC send spends the key's bc1q… and 1… coins alike.
+   */
+  spendOnlyFrom?: boolean;
 }
 
 export interface SendResult {
@@ -84,6 +92,44 @@ export function estimateUtxoFee(
   return Math.ceil(estimatedSize * feeRate);
 }
 
+/**
+ * Spendable coins of `address`. For FCH the server selects enough cashes for
+ * amount + fee (max 200 inputs): an address can hold far more than one listing returns.
+ */
+export async function fetchUtxos(
+  coin: CoinType,
+  address: string,
+  amount: string,
+  spendOnlyFrom: boolean = false,
+): Promise<any[]> {
+  const provider: any = getProvider(coin);
+  if (coin === CoinType.BTC) {
+    // The key's bc1q… and 1… addresses share one hash160: list both, and tag each coin
+    // with the script of the address it was listed for (the signer picks the digest by it).
+    const pair = btcAddressPair(address);
+    const addrs = spendOnlyFrom || !pair ? [address] : [pair.segwit, pair.legacy];
+    const lists = await Promise.all(
+      addrs.map(async a => {
+        const script = bytesToHex(addressToScript(CoinType.BTC, a));
+        return ((await provider.getUTXOs(a)) as any[]).map(u => ({...u, scriptPubKey: script}));
+      }),
+    );
+    return lists.flat();
+  }
+  return coin === CoinType.FCH
+    ? provider.getUTXOs(address, {amount, outputSize: 2})
+    : provider.getUTXOs(address);
+}
+
+/** Broadcasts a signed raw TX on `coin`'s network; returns the txid. */
+export async function broadcastRaw(coin: CoinType, rawHex: string): Promise<string> {
+  return getProvider(coin).broadcastTransaction(rawHex);
+}
+
+export function parseAmountSats(amount: string, coin: CoinType): number {
+  return Number(parseAmount(amount, COINS[coin].decimals));
+}
+
 async function sendUTXO(params: SendParams, provider: any): Promise<SendResult> {
   const minFeeRate = getMinFeeRate(params.coin);
   // Clamp the requested rate to the network floor so an under-set fee can never
@@ -94,12 +140,8 @@ async function sendUTXO(params: SendParams, provider: any): Promise<SendResult> 
 
   console.log(`[sendUTXO] ${coin}: from=${fromAddress}, to=${toAddress}, amount=${amount}`);
 
-  // 1. Fetch UTXOs. For FCH the server selects enough cashes for amount + fee
-  // (max 200 inputs) — an address can hold far more cashes than one listing returns.
-  const utxos =
-    coin === CoinType.FCH
-      ? await provider.getUTXOs(fromAddress, {amount, outputSize: 2})
-      : await provider.getUTXOs(fromAddress);
+  // 1. Fetch UTXOs.
+  const utxos = await fetchUtxos(coin, fromAddress, amount, params.spendOnlyFrom);
   console.log(`[sendUTXO] ${coin}: got ${utxos.length} UTXOs`);
   if (utxos.length === 0) {
     throw new Error(getT()('send.noCash'));
