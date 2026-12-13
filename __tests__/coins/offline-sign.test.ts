@@ -43,12 +43,8 @@ function request(): {request: SafeRequest; json: string; maxFee: number} {
 }
 
 describe('Safe offline signing', () => {
-  test('only coins Safe signs', () => {
-    expect(canSignWithSafe(CoinType.BCH)).toBe(true);
-    expect(canSignWithSafe(CoinType.FCH)).toBe(true);
-    expect(canSignWithSafe(CoinType.BTC)).toBe(true);
-    expect(canSignWithSafe(CoinType.DOGE)).toBe(true);
-    expect(canSignWithSafe(CoinType.ETH)).toBe(false);
+  test('Safe signs every coin MyCoins has', () => {
+    for (const coin of Object.values(CoinType)) expect(canSignWithSafe(coin)).toBe(true);
   });
 
   test('builds the request Safe reads', () => {

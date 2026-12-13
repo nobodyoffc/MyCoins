@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react';
-import {Modal, View, Text, TextInput, TouchableOpacity, StyleSheet} from 'react-native';
+import {AppState, Modal, View, Text, TextInput, TouchableOpacity, StyleSheet} from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {colors, spacing, fontSize} from '../utils/theme';
 import {useT} from '../i18n';
@@ -39,6 +39,11 @@ export function PasteSignedModal({visible, color, onSubmit, onClose}: PasteSigne
     setText('');
     setError(null);
     fromClipboard(false);
+    // Back from Safe with this box open: take what was just copied there.
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') fromClipboard(false);
+    });
+    return () => sub.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 

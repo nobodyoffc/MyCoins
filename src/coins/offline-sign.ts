@@ -26,9 +26,19 @@ import {doubleSha256} from '../crypto/hash';
 /**
  * Coins Safe can sign today. BTC from the key's bc1q… (P2WPKH) and classic 1… addresses;
  * a classic input goes with its previous TX (`prevTxs`), as its signature doesn't commit
- * to the amount, and so does every DOGE input. ETH/ERC-20 follow.
+ * to the amount, and so does every DOGE input. ETH, USDT and USDC go as an unsigned
+ * EIP-1559 TX (eth/offline-eth.ts).
  */
-export const SAFE_SIGNABLE: CoinType[] = [CoinType.FCH, CoinType.BCH, CoinType.BTC, CoinType.DOGE];
+export const SAFE_SIGNABLE: CoinType[] = [
+  CoinType.FCH,
+  CoinType.BCH,
+  CoinType.BTC,
+  CoinType.DOGE,
+  // ETH TXs, built and checked in eth/offline-eth.ts.
+  CoinType.ETH,
+  CoinType.USDT,
+  CoinType.USDC,
+];
 
 export function canSignWithSafe(coin: CoinType): boolean {
   return SAFE_SIGNABLE.includes(coin);
@@ -330,16 +340,27 @@ export function parseTx(bytes: Uint8Array): ParsedTx {
   return {version, inputs, outputs, locktime, txid};
 }
 
-/** Joins scanned parts; `complete` once they form one whole transaction. */
-export function joinSignedParts(parts: string[]): {hex: string; complete: boolean} {
-  const hex = parts.map(s => s.trim()).join('');
-  if (!/^[0-9a-fA-F]*$/.test(hex) || hex.length % 2 !== 0) return {hex, complete: false};
+/** True once `hex` is one whole UTXO-chain transaction. */
+export function isWholeTx(hex: string): boolean {
   try {
     parseTx(hexToBytes(hex));
-    return {hex, complete: true};
+    return true;
   } catch {
-    return {hex, complete: false};
+    return false;
   }
+}
+
+/**
+ * Joins scanned parts; `complete` once they form one whole transaction (by default a
+ * UTXO-chain one; ETH passes its own test).
+ */
+export function joinSignedParts(
+  parts: string[],
+  isWhole: (hex: string) => boolean = isWholeTx,
+): {hex: string; complete: boolean} {
+  const hex = parts.map(s => s.trim()).join('');
+  if (!/^[0-9a-fA-F]*$/.test(hex) || hex.length % 2 !== 0) return {hex, complete: false};
+  return {hex, complete: isWhole(hex)};
 }
 
 /**
@@ -347,9 +368,12 @@ export function joinSignedParts(parts: string[]): {hex: string; complete: boolea
  * Finds the order whose join is exactly one TX: the given order first, then every
  * other order (only for a few codes; Safe makes one code per 400 characters).
  */
-export function orderSignedParts(parts: string[]): {hex: string; complete: boolean} {
+export function orderSignedParts(
+  parts: string[],
+  isWhole: (hex: string) => boolean = isWholeTx,
+): {hex: string; complete: boolean} {
   const clean = parts.map(p => p.replace(/\s+/g, '')).filter(p => p.length > 0);
-  const asGiven = joinSignedParts(clean);
+  const asGiven = joinSignedParts(clean, isWhole);
   if (asGiven.complete || clean.length < 2 || clean.length > 7) return asGiven;
   const used = new Array(clean.length).fill(false);
   const pick: string[] = [];
@@ -357,7 +381,7 @@ export function orderSignedParts(parts: string[]): {hex: string; complete: boole
   const walk = (): void => {
     if (found !== null) return;
     if (pick.length === clean.length) {
-      const j = joinSignedParts(pick);
+      const j = joinSignedParts(pick, isWhole);
       if (j.complete) found = j.hex;
       return;
     }

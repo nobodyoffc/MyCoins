@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {Modal, View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert} from 'react-native';
-import Clipboard from '@react-native-clipboard/clipboard';
+import {copyText} from '../utils/clipboard';
 import QRCode from 'react-native-qrcode-svg';
 import {colors, spacing, fontSize} from '../utils/theme';
 import {useT} from '../i18n';
@@ -36,9 +36,9 @@ export function SafeSignModal({visible, chunks, text, scannedParts, error, color
   const total = chunks.length;
   const current = chunks[Math.min(page, total - 1)] ?? '';
 
-  const copyRequest = () => {
-    Clipboard.setString(text);
-    Alert.alert(t('common.copied'), t('send.safeCopied'));
+  const copyRequest = async () => {
+    if (await copyText(text)) Alert.alert(t('common.copied'), t('send.safeCopied'));
+    else Alert.alert(t('send.safeCopyFailed'));
   };
 
   return (

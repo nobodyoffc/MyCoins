@@ -25,7 +25,10 @@ import {
   maxUtxoSend,
   maxAccountSend,
   MAX_SEND_INPUTS,
+  parseAmountRaw,
+  fetchEthTxParams,
 } from '../coins/send-service';
+import {buildSafeEthRequest, checkSignedEthTx, isWholeSignedEthTx, toChecksumAddress} from '../coins/eth/offline-eth';
 import {
   attachPrevTxs,
   buildSafeRequest,
@@ -65,6 +68,15 @@ function addressFromScan(value: string): string {
     ? trimmed.slice(trimmed.indexOf(':') + 1)
     : trimmed;
   return withoutScheme.split('?')[0].trim();
+}
+
+/** What MyCoins showed Safe, and the payment it asks for (raw amount, in the coin's smallest unit). */
+interface SafeSend {
+  json: string;
+  payTo: string;
+  payAmount: string;
+  utxo?: ReturnType<typeof buildSafeRequest>;
+  eth?: ReturnType<typeof buildSafeEthRequest>;
 }
 
 /** The payment being confirmed: the amount large and the whole address, never cut short. */
@@ -111,7 +123,8 @@ export function SendScreen({route, navigation}: any) {
   const [showScanner, setShowScanner] = useState(false);
   const [feeRateInput, setFeeRateInput] = useState(String(defaultFeeRate));
   // Watch-only send signed by Safe: the request shown as QR, and Safe's signed TX scanned back.
-  const [safeRequest, setSafeRequest] = useState<ReturnType<typeof buildSafeRequest> | null>(null);
+  // The request shown to Safe: a UTXO-chain request, or an ETH one (ETH, USDT, USDC).
+  const [safeRequest, setSafeRequest] = useState<SafeSend | null>(null);
   const [signedParts, setSignedParts] = useState<string[]>([]);
   const [showSignedScanner, setShowSignedScanner] = useState(false);
   const [showPasteSigned, setShowPasteSigned] = useState(false);
@@ -119,7 +132,7 @@ export function SendScreen({route, navigation}: any) {
   // A checked signed TX waiting for the user's go-ahead, and the last problem to show.
   // Both live in modals of their own: an Alert opened while one modal closes and
   // another opens ends up behind the new modal on Android.
-  const [signedReady, setSignedReady] = useState<{hex: string; fee: number} | null>(null);
+  const [signedReady, setSignedReady] = useState<{hex: string; fee: string} | null>(null);
   const [signError, setSignError] = useState<string | null>(null);
   const isWatchOnly = !!activeKey?.isWatchOnly;
 
@@ -203,6 +216,11 @@ export function SendScreen({route, navigation}: any) {
     setLoading(true);
     try {
       const amountStr = amount.trim();
+      if (!isUtxo) {
+        // ETH, USDT, USDC: no coins to pick; nonce and gas instead.
+        await startSafeSignEth(amountStr);
+        return;
+      }
       // BTC: the sender is the bc1q… address; coins of the classic 1… address of the
       // same key are listed too, and go to Safe with their previous TXs.
       const fromAddress = senderAddress();
@@ -224,13 +242,42 @@ export function SendScreen({route, navigation}: any) {
         built = attachPrevTxs(built, prevTxs);
       }
       setSignedParts([]);
-      setSafeRequest(built);
+      const pay = built.request.outputs[0];
+      setSafeRequest({json: built.json, payTo: pay.owner, payAmount: String(pay.value), utxo: built});
     } catch (err: any) {
       Alert.alert(t('send.sendFailed'), err.message);
     } finally {
       setLoading(false);
     }
   };
+
+  /**
+   * ETH, USDT or USDC: the unsigned EIP-1559 TX for Safe, with this moment's nonce and gas.
+   * The balance must cover the amount and the most the gas can cost (in ETH, for tokens too).
+   */
+  const startSafeSignEth = async (amountStr: string) => {
+    const fromAddress = balance.address;
+    const amountRaw = parseAmountRaw(amountStr, coin);
+    const params = await fetchEthTxParams(coin, fromAddress);
+    const built = buildSafeEthRequest({coin, fromAddress, toAddress: recipient.trim(), amount: amountRaw, ...params});
+    const ethBalance = BigInt(balances[CoinType.ETH]?.balanceRaw || '0');
+    const short =
+      coin === CoinType.ETH
+        ? amountRaw + built.maxFee > ethBalance
+        : amountRaw > BigInt(balance.balanceRaw || '0') || built.maxFee > ethBalance;
+    if (short) throw new Error(t('send.insufficientFunds'));
+    setSignedParts([]);
+    setSafeRequest({
+      json: built.json,
+      payTo: toChecksumAddress(recipient.trim()),
+      payAmount: amountRaw.toString(),
+      eth: built,
+    });
+  };
+
+  /** Whether joined signed-TX text is one whole TX of the request's kind. */
+  const isWholeSigned = (hex: string) =>
+    safeRequest?.eth ? isWholeSignedEthTx(hex) : joinSignedParts([hex]).complete;
 
   const closeSafeSign = () => {
     setSafeRequest(null);
@@ -263,17 +310,24 @@ export function SendScreen({route, navigation}: any) {
       return;
     }
     // After a whole TX (checked, or refused at the prompt) a new scan starts over.
-    const previous = joinSignedParts(signedParts).complete ? [] : signedParts;
+    const previous = joinSignedParts(signedParts, isWholeSigned).complete ? [] : signedParts;
     const parts = [...previous, ...added];
     // Images may be picked in any order; scans and pastes keep theirs.
-    const joined = orderSignedParts(parts);
+    const joined = orderSignedParts(parts, isWholeSigned);
     if (!joined.complete) {
       setSignedParts(parts);
       return;
     }
-    let checked: {txid: string; fee: number; change: number};
+    // The fee: exact on UTXO chains; on ETH the most the gas can cost, in wei.
+    let checked: {fee: string};
     try {
-      checked = checkSignedTx(joined.hex, safeRequest.request, coin, safeRequest.maxFee);
+      if (safeRequest.eth) {
+        checkSignedEthTx(joined.hex, safeRequest.eth.request);
+        checked = {fee: safeRequest.eth.maxFee.toString()};
+      } else {
+        const u = safeRequest.utxo!;
+        checked = {fee: String(checkSignedTx(joined.hex, u.request, coin, u.maxFee).fee)};
+      }
     } catch (err: any) {
       setSignedParts([]);
       setSignError(t('send.safeMismatch', {reason: err.message}));
@@ -284,11 +338,11 @@ export function SendScreen({route, navigation}: any) {
     setSignedReady({hex: joined.hex, fee: checked.fee});
   };
 
-  const broadcastSigned = async (rawHex: string, fee: number) => {
+  const broadcastSigned = async (rawHex: string, fee: string) => {
     if (!safeRequest) return;
     if (broadcasting) return;
-    const sent = safeRequest.request.outputs[0];
     setSignedReady(null);
+    setSignError(null);
     setLoading(true);
     setBroadcasting(true);
     try {
@@ -297,9 +351,10 @@ export function SendScreen({route, navigation}: any) {
         txid,
         coin,
         fromAddress: balance.address,
-        toAddress: sent.owner,
-        amount: String(sent.value),
-        fee: String(fee),
+        toAddress: safeRequest.payTo,
+        amount: safeRequest.payAmount,
+        // ETH: the gas actually used is known only once mined; the balance refresh shows it.
+        fee: safeRequest.eth ? '0' : fee,
         timestamp: Date.now(),
         balanceAtSend: balance.balanceRaw,
       });
@@ -311,7 +366,9 @@ export function SendScreen({route, navigation}: any) {
         ]);
       }, 400);
     } catch (err: any) {
+      // Back to the prompt with the error: Broadcast is one tap to try again.
       setSignError(`${t('send.sendFailed')}: ${err.message}`);
+      setSignedReady({hex: rawHex, fee});
     } finally {
       setLoading(false);
       setBroadcasting(false);
@@ -529,7 +586,7 @@ export function SendScreen({route, navigation}: any) {
         visible={!!safeRequest && !showSignedScanner && !showPasteSigned && !broadcasting && !signedReady}
         chunks={safeRequest ? qrChunks(safeRequest.json) : []}
         text={safeRequest?.json ?? ''}
-        scannedParts={joinSignedParts(signedParts).complete ? 0 : signedParts.length}
+        scannedParts={joinSignedParts(signedParts, isWholeSigned).complete ? 0 : signedParts.length}
         error={signError}
         color={color}
         onScanSigned={() => setShowSignedScanner(true)}
@@ -541,22 +598,33 @@ export function SendScreen({route, navigation}: any) {
         visible={!!safeRequest && !!signedReady && !broadcasting}
         transparent
         animationType="fade"
-        onRequestClose={() => setSignedReady(null)}>
+        onRequestClose={() => {
+          setSignedReady(null);
+          setSignError(null);
+        }}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>{t('send.safeConfirmTitle')}</Text>
             {safeRequest && signedReady && (
               <>
                 <PaymentHighlight
-                  amount={`${formatCoinBalance(String(safeRequest.request.outputs[0].value), coin)} ${config.ticker}`}
-                  to={safeRequest.request.outputs[0].owner}
+                  amount={`${formatCoinBalance(safeRequest.payAmount, coin)} ${config.ticker}`}
+                  to={safeRequest.payTo}
                   color={color}
                 />
+                {signError && (
+                  <>
+                    <Text style={styles.broadcastError}>{signError}</Text>
+                    {safeRequest.eth && <Text style={styles.modalDesc}>{t('send.safeBroadcastAgain')}</Text>}
+                  </>
+                )}
                 <Text style={styles.modalDesc}>
-                  {t('send.safeConfirmFee', {
-                    fee: formatCoinBalance(String(signedReady.fee), coin),
-                    ticker: config.ticker,
-                  })}
+                  {safeRequest.eth
+                    ? t('send.safeConfirmEthFee', {fee: formatCoinBalance(signedReady.fee, CoinType.ETH)})
+                    : t('send.safeConfirmFee', {
+                        fee: formatCoinBalance(signedReady.fee, coin),
+                        ticker: config.ticker,
+                      })}
                 </Text>
               </>
             )}
@@ -565,7 +633,12 @@ export function SendScreen({route, navigation}: any) {
               onPress={() => signedReady && broadcastSigned(signedReady.hex, signedReady.fee)}>
               <Text style={styles.buttonText}>{t('send.safeBroadcast')}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.confirmCancel} onPress={() => setSignedReady(null)}>
+            <TouchableOpacity
+              style={styles.confirmCancel}
+              onPress={() => {
+                setSignedReady(null);
+                setSignError(null);
+              }}>
               <Text style={styles.confirmCancelText}>{t('common.cancel')}</Text>
             </TouchableOpacity>
           </View>
@@ -654,6 +727,12 @@ export function SendScreen({route, navigation}: any) {
 }
 
 const styles = StyleSheet.create({
+  broadcastError: {
+    color: colors.error,
+    fontSize: fontSize.md,
+    textAlign: 'center',
+    marginBottom: spacing.sm,
+  },
   container: {
     flex: 1,
     backgroundColor: colors.background,

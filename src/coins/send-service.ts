@@ -218,6 +218,21 @@ export async function broadcastRaw(coin: CoinType, rawHex: string): Promise<stri
   return getProvider(coin).broadcastTransaction(rawHex);
 }
 
+/** A typed amount in the coin's smallest unit, exactly (wei need more than a Number holds). */
+export function parseAmountRaw(amount: string, coin: CoinType): bigint {
+  return parseAmount(amount.trim(), COINS[coin].decimals);
+}
+
+/** Nonce and gas prices for an ETH TX from `address` (USDT and USDC TXs are ETH TXs). */
+export async function fetchEthTxParams(
+  coin: CoinType,
+  address: string,
+): Promise<{nonce: number; maxFeePerGas: bigint; maxPriorityFeePerGas: bigint}> {
+  const provider: any = getProvider(coin);
+  const [nonce, gas] = await Promise.all([provider.getNonce(address), provider.getGasPrice()]);
+  return {nonce, maxFeePerGas: gas.maxFeePerGas, maxPriorityFeePerGas: gas.maxPriorityFeePerGas};
+}
+
 export function parseAmountSats(amount: string, coin: CoinType): number {
   return Number(parseAmount(amount, COINS[coin].decimals));
 }
