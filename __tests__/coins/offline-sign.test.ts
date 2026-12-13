@@ -45,7 +45,8 @@ describe('Safe offline signing', () => {
   test('only coins Safe signs', () => {
     expect(canSignWithSafe(CoinType.BCH)).toBe(true);
     expect(canSignWithSafe(CoinType.FCH)).toBe(true);
-    expect(canSignWithSafe(CoinType.BTC)).toBe(false);
+    expect(canSignWithSafe(CoinType.BTC)).toBe(true);
+    expect(canSignWithSafe(CoinType.DOGE)).toBe(false);
     expect(canSignWithSafe(CoinType.ETH)).toBe(false);
   });
 
@@ -149,5 +150,105 @@ describe('orderSignedParts', () => {
   test('a missing code stays incomplete', () => {
     const parts = qrChunks(SAFE_SIGNED, 0, 200);
     expect(orderSignedParts(parts.slice(1)).complete).toBe(false);
+  });
+});
+
+// Safe's BtcTxTest: key 0x11…11 spends two bc1q coins to three recipients, change back.
+describe('Safe offline signing, BTC (bc1q)', () => {
+  const BTC_FROM = 'bc1ql3e9pgs3mmwuwrh95fecme0s0qtn2880lsvsd5';
+  const BTC_SPK = '0014fc7250a211deddc70ee5a2738de5f07817351cef';
+  const BTC_SIGNED =
+    '02000000000102aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa0100000000ffffffffefcdab8967452301' +
+    'efcdab8967452301efcdab8967452301efcdab89674523010000000000ffffffff0460ea000000000000160014751e76e8199196d4' +
+    '54941c45d1b3a323f1433bd6204e0000000000001976a91477bff20c60e522dfaa3350c39b030a5d004e839a88ac30750000000000' +
+    '0017a914b472a266d0bd89c13706a4132ccfb16f7c3b9fcb872d9b000000000000160014fc7250a211deddc70ee5a2738de5f07817' +
+    '351cef02473044022046fde6ecf10307ad8a46e23d3e3d7dac3b1568a722e4c4b73932aa1ac0a29d1c022022ca0b62e78c34a7002f' +
+    'e8f4735cfb708940c911f35816177dca8d7f44e519770121034f355bdcb7cc0af728ef3cceb9615d90684bb5b2ca5f859ab0f0b704' +
+    '075871aa0247304402204379bae82d9ed1cf26f2c91c0a05e0ff0f77046720094cd8cd353023801322ea02200f7e7f1073dc47ebdf' +
+    'd252c4a85cfaab5b748c7400b895139033c4c8dddd681a0121034f355bdcb7cc0af728ef3cceb9615d90684bb5b2ca5f859ab0f0b7' +
+    '04075871aa00000000';
+  const BTC_REQUEST: SafeRequest = {
+    ver: '2',
+    chain: 'BTC',
+    sender: BTC_FROM,
+    inputs: [
+      {birthTxId: 'a'.repeat(64), birthIndex: 1, value: 100000, owner: BTC_FROM},
+      {birthTxId: UTXOS[1].txid, birthIndex: 0, value: 50000, owner: BTC_FROM},
+    ],
+    outputs: [
+      {owner: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', value: 60000},
+      {owner: '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2', value: 20000},
+      {owner: '3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy', value: 30000},
+    ],
+    changeTo: BTC_FROM,
+    feeRate: 0.00001,
+  };
+
+  test("parses Safe's SegWit TX; the txid leaves the witnesses out", () => {
+    const tx = parseTx(hexToBytes(BTC_SIGNED));
+    expect(tx.txid).toBe('9325f492b29f83affbc4e3b882e391e417d39f73a1df6fd2a3e0d4207560735e');
+    expect(tx.inputs.map(i => i.witness.length)).toEqual([2, 2]);
+    expect(tx.outputs.map(o => o.value)).toEqual([60000, 20000, 30000, 39725]);
+    expect(joinSignedParts(qrChunks(BTC_SIGNED)).complete).toBe(true);
+  });
+
+  test("accepts Safe's signed TX for the request", () => {
+    const r = checkSignedTx(BTC_SIGNED, BTC_REQUEST, CoinType.BTC, 275 + 546);
+    expect(r).toEqual({
+      txid: '9325f492b29f83affbc4e3b882e391e417d39f73a1df6fd2a3e0d4207560735e',
+      fee: 275,
+      change: 39725,
+    });
+  });
+
+  test('refuses an unsigned or altered TX', () => {
+    const tx = parseTx(hexToBytes(BTC_SIGNED));
+    // The same TX without witnesses: legacy form, inputs unsigned.
+    const stripped =
+      BTC_SIGNED.slice(0, 8) +
+      BTC_SIGNED.slice(12, BTC_SIGNED.indexOf('0247304402204', 0)) +
+      '00000000';
+    expect(parseTx(hexToBytes(stripped)).txid).toBe(tx.txid);
+    expect(() => checkSignedTx(stripped, BTC_REQUEST, CoinType.BTC, 1000)).toThrow('unsigned input');
+    const other = {...BTC_REQUEST, outputs: [{...BTC_REQUEST.outputs[0], value: 60001}, ...BTC_REQUEST.outputs.slice(1)]};
+    expect(() => checkSignedTx(BTC_SIGNED, other, CoinType.BTC, 1000)).toThrow('pays someone');
+  });
+
+  test('builds a request from the bc1q coins only', () => {
+    const legacySpk = '76a914fc7250a211deddc70ee5a2738de5f07817351cef88ac';
+    const {request: r, maxFee} = buildSafeRequest({
+      coin: CoinType.BTC,
+      fromAddress: BTC_FROM,
+      toAddress: '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2',
+      amountSats: 60000,
+      satPerByte: 10,
+      utxos: [
+        {txid: 'b'.repeat(64), vout: 0, value: 900000, scriptPubKey: legacySpk},
+        {txid: 'a'.repeat(64), vout: 1, value: 100000, scriptPubKey: BTC_SPK},
+      ],
+    });
+    expect(r.chain).toBe('BTC');
+    expect(r.inputs).toEqual([{birthTxId: 'a'.repeat(64), birthIndex: 1, value: 100000, owner: BTC_FROM}]);
+    expect(r.changeTo).toBe(BTC_FROM);
+    expect(r.feeRate).toBe(0.0001);
+    // 68 + 3 x 34 + 10 = 180 vB estimated, above Safe's 11 + 68 + 34 + 31 = 144.
+    expect(maxFee).toBe(1800 + 546);
+  });
+
+  test('refuses a classic sender, Taproot and fee rates over 200 sat/vB', () => {
+    const base = {
+      coin: CoinType.BTC,
+      fromAddress: BTC_FROM,
+      toAddress: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4',
+      amountSats: 60000,
+      satPerByte: 10,
+      utxos: [{txid: 'a'.repeat(64), vout: 1, value: 100000, scriptPubKey: BTC_SPK}],
+    };
+    expect(() => buildSafeRequest({...base, fromAddress: '1Q1pE5vPGEEMqRcVRMbtBK842Y6Pzo6nK9'})).toThrow('bc1q');
+    expect(() =>
+      buildSafeRequest({...base, toAddress: 'bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0'}),
+    ).toThrow();
+    expect(() => buildSafeRequest({...base, satPerByte: 201})).toThrow('1–200 sat/vB');
+    expect(buildSafeRequest({...base, satPerByte: 200}).request.feeRate).toBe(0.002);
   });
 });

@@ -42,6 +42,7 @@ import {QrScanIcon} from '../components/TabIcons';
 import {QrScannerModal} from '../components/QrScannerModal';
 import {PasteSignedModal} from '../components/PasteSignedModal';
 import {addressProblem} from '../coins/address-script';
+import {btcAddressPair} from '../crypto/address';
 
 const UTXO_ADDRESS_COINS = [CoinType.BTC, CoinType.BCH, CoinType.FCH, CoinType.DOGE];
 
@@ -142,18 +143,31 @@ export function SendScreen({route, navigation}: any) {
     setLoading(true);
     try {
       const amountStr = amount.trim();
-      const utxos = await fetchUtxos(coin, balance.address, amountStr);
+      // BTC: Safe signs the bc1q… coins only, so only they are listed.
+      const btc = coin === CoinType.BTC;
+      const fromAddress = btc ? btcAddressPair(balance.address)?.segwit ?? balance.address : balance.address;
+      // Coins on the classic 1… address that Safe can't spend yet.
+      const classicRaw = btc
+        ? balance.parts?.find(p => p.address !== fromAddress)?.balanceRaw ?? '0'
+        : '0';
+      const classicHint = btc && BigInt(classicRaw || '0') > 0n ? '\n\n' + t('send.safeBtcSegwitOnly') : '';
+      const utxos = await fetchUtxos(coin, fromAddress, amountStr, btc);
       if (!utxos || utxos.length === 0) {
-        throw new Error(t('send.noCash'));
+        throw new Error(t('send.noCash') + classicHint);
       }
-      const built = buildSafeRequest({
-        coin,
-        fromAddress: balance.address,
-        toAddress: recipient.trim(),
-        amountSats: parseAmountSats(amountStr, coin),
-        satPerByte: effectiveFeeRate,
-        utxos: utxos.map((u: any) => ({txid: u.txid, vout: u.vout, value: u.value})),
-      });
+      let built;
+      try {
+        built = buildSafeRequest({
+          coin,
+          fromAddress,
+          toAddress: recipient.trim(),
+          amountSats: parseAmountSats(amountStr, coin),
+          satPerByte: effectiveFeeRate,
+          utxos: utxos.map((u: any) => ({txid: u.txid, vout: u.vout, value: u.value, scriptPubKey: u.scriptPubKey})),
+        });
+      } catch (e: any) {
+        throw new Error(e.message + (/Insufficient/.test(e.message) ? classicHint : ''));
+      }
       setSignedParts([]);
       setSafeRequest(built);
     } catch (err: any) {

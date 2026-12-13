@@ -22,8 +22,11 @@ import {
 } from '../crypto/encoding';
 import {doubleSha256} from '../crypto/hash';
 
-/** Coins Safe can sign today. BTC, DOGE and ETH/ERC-20 follow as Safe adds them. */
-export const SAFE_SIGNABLE: CoinType[] = [CoinType.FCH, CoinType.BCH];
+/**
+ * Coins Safe can sign today. BTC only from the key's bc1q… (P2WPKH) address: classic
+ * inputs need the previous TXs, which Safe doesn't take yet. DOGE and ETH/ERC-20 follow.
+ */
+export const SAFE_SIGNABLE: CoinType[] = [CoinType.FCH, CoinType.BCH, CoinType.BTC];
 
 export function canSignWithSafe(coin: CoinType): boolean {
   return SAFE_SIGNABLE.includes(coin);
@@ -33,10 +36,24 @@ export function canSignWithSafe(coin: CoinType): boolean {
 export const DUST: Partial<Record<CoinType, number>> = {
   [CoinType.FCH]: 1000,
   [CoinType.BCH]: 546,
+  [CoinType.BTC]: 546,
 };
 
-/** Fee rate Safe accepts for BCH, in sat/byte (Safe's TxChain.minFeeRate/maxFeeRate). */
-export const SAFE_MAX_FEE_RATE = 50;
+/** Highest fee rate Safe signs, in sat/byte (sat/vB on BTC): Safe's TxChain.maxFeeRate. */
+export const SAFE_MAX_FEE_RATE: Partial<Record<CoinType, number>> = {
+  [CoinType.FCH]: 50,
+  [CoinType.BCH]: 50,
+  [CoinType.BTC]: 200,
+};
+
+export function safeMaxFeeRate(coin: CoinType): number {
+  return SAFE_MAX_FEE_RATE[coin] ?? 50;
+}
+
+/** A BTC P2WPKH output script: OP_0 <20-byte key hash>. */
+function isP2wpkh(script: Uint8Array): boolean {
+  return script.length === 22 && script[0] === 0x00 && script[1] === 0x14;
+}
 
 export interface SafeRequestCash {
   birthTxId: string;
@@ -88,17 +105,32 @@ export function buildSafeRequest(params: {
   const {coin, fromAddress, toAddress, amountSats, satPerByte, utxos} = params;
   if (!canSignWithSafe(coin)) throw new Error(`Safe can't sign ${coin} yet`);
   outputScript(coin, toAddress); // throws on a bad address
-  outputScript(coin, fromAddress);
+  const fromScript = outputScript(coin, fromAddress);
+  if (coin === CoinType.BTC && !isP2wpkh(fromScript)) {
+    throw new Error('Safe signs BTC from the bc1q… address only');
+  }
   if (!Number.isInteger(amountSats) || amountSats <= (DUST[coin] ?? 546)) {
     throw new Error('Amount is too small (dust)');
   }
-  if (!Number.isInteger(satPerByte) || satPerByte < 1 || satPerByte > SAFE_MAX_FEE_RATE) {
-    throw new Error(`Fee rate must be 1–${SAFE_MAX_FEE_RATE} sat/byte`);
+  const maxRate = safeMaxFeeRate(coin);
+  if (!Number.isInteger(satPerByte) || satPerByte < 1 || satPerByte > maxRate) {
+    throw new Error(`Fee rate must be 1–${maxRate} sat/${coin === CoinType.BTC ? 'vB' : 'byte'}`);
   }
 
-  // MyCoins' estimate (148 B per input) is above Safe's (141 B for a Schnorr
-  // input), so the coins picked here always cover the fee Safe will charge.
-  const {selected, fee} = selectUTXOs(utxos, amountSats, satPerByte, 2);
+  let spendable = utxos;
+  let selection: {selected: TxInput[]; fee: number};
+  if (coin === CoinType.BTC) {
+    // Only the bc1q… coins: Safe signs every input as P2WPKH of the sender.
+    spendable = utxos.filter(u => !u.scriptPubKey || sameBytes(hexToBytes(u.scriptPubKey), fromScript));
+    // Safe: 11 vB + 68 per input + outputs (31–43 vB) + 31 change. Estimating 68 per
+    // input and 3 x 34 + 10 for the rest stays above that for any recipient type.
+    selection = selectUTXOs(spendable, amountSats, satPerByte, 3, () => 68);
+  } else {
+    // MyCoins' estimate (148 B per input) is above Safe's (141 B for a Schnorr
+    // input), so the coins picked here always cover the fee Safe will charge.
+    selection = selectUTXOs(spendable, amountSats, satPerByte, 2);
+  }
+  const {selected, fee} = selection;
 
   const request: SafeRequest = {
     ver: '2',
@@ -138,13 +170,17 @@ export function qrChunks(text: string, single = 400, chunk = 400): string[] {
 
 export interface ParsedTx {
   version: number;
-  inputs: {txid: string; vout: number; scriptSig: Uint8Array; sequence: number}[];
+  inputs: {txid: string; vout: number; scriptSig: Uint8Array; sequence: number; witness: Uint8Array[]}[];
   outputs: {value: number; script: Uint8Array}[];
   locktime: number;
+  /** Hash of the serialization without witnesses (BIP141). */
   txid: string;
 }
 
-/** Parses a legacy-serialized TX (FCH/BCH/BTC without witness); throws unless it is exactly one TX. */
+/**
+ * Parses one TX, legacy (FCH, BCH, BTC) or with BTC SegWit witnesses (BIP144:
+ * marker 00, flag 01, witnesses after the outputs); throws unless it is exactly one TX.
+ */
 export function parseTx(bytes: Uint8Array): ParsedTx {
   let p = 0;
   const need = (n: number) => {
@@ -186,15 +222,18 @@ export function parseTx(bytes: Uint8Array): ParsedTx {
   };
 
   const version = u32();
+  const segwit = bytes.length > 6 && bytes[4] === 0x00 && bytes[5] === 0x01;
+  if (segwit) p += 2;
+  const bodyStart = p;
   const nIn = varint();
-  if (nIn === 0) throw new Error('No inputs (segwit or not a transaction)');
-  const inputs = [];
+  if (nIn === 0) throw new Error('No inputs: not a transaction');
+  const inputs: ParsedTx['inputs'] = [];
   for (let i = 0; i < nIn; i++) {
     const txid = bytesToHex(take(32).reverse());
     const vout = u32();
     const scriptSig = take(varint());
     const sequence = u32();
-    inputs.push({txid, vout, scriptSig, sequence});
+    inputs.push({txid, vout, scriptSig, sequence, witness: []});
   }
   const nOut = varint();
   const outputs = [];
@@ -203,9 +242,20 @@ export function parseTx(bytes: Uint8Array): ParsedTx {
     const script = take(varint());
     outputs.push({value, script});
   }
+  const bodyEnd = p;
+  if (segwit) {
+    for (const inp of inputs) {
+      const n = varint();
+      for (let j = 0; j < n; j++) inp.witness.push(take(varint()));
+    }
+    if (inputs.every(i => i.witness.length === 0)) throw new Error('SegWit marker without witnesses');
+  }
   const locktime = u32();
   if (p !== bytes.length) throw new Error('Extra bytes after the transaction');
-  const txid = bytesToHex(doubleSha256(bytes).reverse());
+  const stripped = segwit
+    ? new Uint8Array([...bytes.slice(0, 4), ...bytes.slice(bodyStart, bodyEnd), ...bytes.slice(p - 4, p)])
+    : bytes;
+  const txid = bytesToHex(doubleSha256(stripped).reverse());
   return {version, inputs, outputs, locktime, txid};
 }
 
@@ -272,7 +322,10 @@ export function checkSignedTx(
     if (inp.txid.toLowerCase() !== want.birthTxId.toLowerCase() || inp.vout !== want.birthIndex) {
       throw new Error('Signed TX spends different coins');
     }
-    if (inp.scriptSig.length === 0) throw new Error('Signed TX has an unsigned input');
+    const signed = coin === CoinType.BTC
+      ? inp.witness.length === 2 && inp.scriptSig.length === 0 // P2WPKH: [signature, pubkey]
+      : inp.scriptSig.length > 0;
+    if (!signed) throw new Error('Signed TX has an unsigned input');
   });
 
   const n = request.outputs.length;
