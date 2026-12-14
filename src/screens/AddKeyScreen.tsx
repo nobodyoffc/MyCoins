@@ -19,8 +19,11 @@ import {QrScannerModal} from '../components/QrScannerModal';
 import {SecretKdf, DEFAULT_SECRET_KDF} from '../crypto/kdf';
 import {BackupKeyModal} from '../components/BackupKeyModal';
 import {MnemonicImportPanel} from '../components/MnemonicImportPanel';
+import {detectPrikeyFormat} from '../utils/prikey-format';
 
-type ImportMode = 'random' | 'hex' | 'wif' | 'secret' | 'mnemonic' | 'pubkey' | 'cipher';
+// 'prikey' takes a hex prikey, a WIF prikey or a key cipher JSON; which one is
+// recognized from the text itself.
+type ImportMode = 'random' | 'prikey' | 'secret' | 'mnemonic' | 'pubkey';
 
 // Which field a scan result should be written into.
 type ScanTarget = 'input' | 'cipherPassword';
@@ -47,6 +50,8 @@ export function AddKeyScreen({navigation}: any) {
       setInputValue(value);
     }
   };
+  // Only meaningful in 'prikey' mode: what the pasted text looks like.
+  const prikeyFormat = mode === 'prikey' ? detectPrikeyFormat(inputValue) : null;
   const {
     keys,
     addRandomKey,
@@ -87,19 +92,25 @@ export function AddKeyScreen({navigation}: any) {
         case 'random':
           entry = await addRandomKey();
           break;
-        case 'hex':
+        case 'prikey':
           if (!inputValue.trim()) {
-            Alert.alert(t('common.error'), t('addKey.errorEnterHex'));
+            Alert.alert(t('common.error'), t('addKey.errorEnterPrikey'));
             return;
           }
-          entry = await importKeyHex(inputValue.trim());
-          break;
-        case 'wif':
-          if (!inputValue.trim()) {
-            Alert.alert(t('common.error'), t('addKey.errorEnterWif'));
+          if (prikeyFormat === 'hex') {
+            entry = await importKeyHex(inputValue.trim());
+          } else if (prikeyFormat === 'wif') {
+            entry = await importKeyWIF(inputValue.trim());
+          } else if (prikeyFormat === 'cipher') {
+            if (!cipherPassword) {
+              Alert.alert(t('common.error'), t('addKey.errorEnterCipherPassword'));
+              return;
+            }
+            entry = await importKeyCipher(inputValue.trim(), cipherPassword);
+          } else {
+            Alert.alert(t('common.error'), t('addKey.errorUnknownPrikey'));
             return;
           }
-          entry = await importKeyWIF(inputValue.trim());
           break;
         case 'secret':
           entry = await importKeyFromSecret(
@@ -115,17 +126,6 @@ export function AddKeyScreen({navigation}: any) {
             return;
           }
           entry = await importPublicKey(inputValue.trim());
-          break;
-        case 'cipher':
-          if (!inputValue.trim()) {
-            Alert.alert(t('common.error'), t('addKey.errorEnterCipher'));
-            return;
-          }
-          if (!cipherPassword) {
-            Alert.alert(t('common.error'), t('addKey.errorEnterCipherPassword'));
-            return;
-          }
-          entry = await importKeyCipher(inputValue.trim(), cipherPassword);
           break;
       }
       promptBackup(entry!);
@@ -173,12 +173,10 @@ export function AddKeyScreen({navigation}: any) {
 
   const modes: {key: ImportMode; label: string; desc: string}[] = [
     {key: 'random', label: t('addKey.modeRandomLabel'), desc: t('addKey.modeRandomDesc')},
-    {key: 'hex', label: t('addKey.modeHexLabel'), desc: t('addKey.modeHexDesc')},
-    {key: 'wif', label: t('addKey.modeWifLabel'), desc: t('addKey.modeWifDesc')},
+    {key: 'prikey', label: t('addKey.modeImportLabel'), desc: t('addKey.modeImportDesc')},
     {key: 'secret', label: t('addKey.modeSecretLabel'), desc: t('addKey.modeSecretDesc')},
     {key: 'mnemonic', label: t('addKey.modeMnemonicLabel'), desc: t('addKey.modeMnemonicDesc')},
     {key: 'pubkey', label: t('addKey.modePubkeyLabel'), desc: t('addKey.modePubkeyDesc')},
-    {key: 'cipher', label: t('addKey.modeCipherLabel'), desc: t('addKey.modeCipherDesc')},
   ];
 
   return (
@@ -217,14 +215,10 @@ export function AddKeyScreen({navigation}: any) {
       {mode !== 'random' && mode !== 'mnemonic' && (
         <>
           <Text style={styles.label}>
-            {mode === 'hex'
-              ? t('addKey.labelPrikeyHex')
-              : mode === 'wif'
-              ? t('addKey.labelPrikeyWif')
+            {mode === 'prikey'
+              ? t('addKey.labelPrikey')
               : mode === 'secret'
               ? t('addKey.labelSecretString')
-              : mode === 'cipher'
-              ? t('addKey.labelCipherJson')
               : t('addKey.labelPublicKeyHex')}
           </Text>
           <View style={styles.inputRow}>
@@ -237,14 +231,10 @@ export function AddKeyScreen({navigation}: any) {
               value={inputValue}
               onChangeText={setInputValue}
               placeholder={
-                mode === 'hex'
-                  ? t('addKey.placeholderHex')
-                  : mode === 'wif'
-                  ? t('addKey.placeholderWif')
+                mode === 'prikey'
+                  ? t('addKey.placeholderPrikey')
                   : mode === 'secret'
                   ? t('addKey.placeholderSecret')
-                  : mode === 'cipher'
-                  ? t('addKey.placeholderCipher')
                   : t('addKey.placeholderPubkey')
               }
               placeholderTextColor={colors.textLight}
@@ -259,6 +249,19 @@ export function AddKeyScreen({navigation}: any) {
               <QrScanIcon size={24} color={colors.primary} />
             </TouchableOpacity>
           </View>
+          {prikeyFormat && (
+            <Text style={styles.detected}>
+              {t('addKey.detectedFormat', {
+                format: t(
+                  prikeyFormat === 'hex'
+                    ? 'addKey.formatHex'
+                    : prikeyFormat === 'wif'
+                    ? 'addKey.formatWif'
+                    : 'addKey.formatCipher',
+                ),
+              })}
+            </Text>
+          )}
           {mode === 'secret' && (
             <>
               <Text style={styles.label}>{t('addKey.kdfLabel')}</Text>
@@ -290,7 +293,7 @@ export function AddKeyScreen({navigation}: any) {
               </Text>
             </>
           )}
-          {mode === 'cipher' && (
+          {prikeyFormat === 'cipher' && (
             <>
               <Text style={styles.label}>{t('addKey.labelPassword')}</Text>
               <View style={styles.inputRow}>
@@ -410,6 +413,12 @@ const styles = StyleSheet.create({
     color: colors.text,
     marginBottom: spacing.sm,
     fontWeight: '600',
+  },
+  detected: {
+    fontSize: fontSize.sm,
+    color: colors.primary,
+    marginTop: -spacing.md,
+    marginBottom: spacing.lg,
   },
   kdfToggle: {
     flexDirection: 'row',
