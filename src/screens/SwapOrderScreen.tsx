@@ -100,6 +100,7 @@ export function SwapOrderScreen({route, navigation}: any) {
   const checkOrders = useSwapStore(s => s.checkOrders);
   const dismissOrder = useSwapStore(s => s.dismissOrder);
   const removeOrder = useSwapStore(s => s.removeOrder);
+  const rejectPayout = useSwapStore(s => s.rejectPayout);
 
   if (!order) {
     return <View style={styles.container} />;
@@ -109,6 +110,12 @@ export function SwapOrderScreen({route, navigation}: any) {
   const depositDone = order.depositSeen;
   const payoutDone = status === 'completed';
   const finished = status === 'completed' || status === 'closed';
+  // Received vs estimated, in percent (negative = less than estimated).
+  const expectedNum = Number(order.expectedRaw);
+  const diffPct =
+    payoutDone && expectedNum > 0
+      ? ((Number(order.payoutRaw || 0) - expectedNum) / expectedNum) * 100
+      : 0;
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -148,6 +155,10 @@ export function SwapOrderScreen({route, navigation}: any) {
               label={t('swapOrder.received')}
               value={`${formatCoinBalance(order.payoutRaw || '0', order.receiveCoin)} ${order.receiveCoin}`}
             />
+            <Row
+              label={t('swapOrder.expected')}
+              value={`~${formatCoinBalance(order.expectedRaw, order.receiveCoin)} ${order.receiveCoin}`}
+            />
             <CopyRow label={t('swapOrder.txid')} value={order.payoutTxid!} />
           </>
         ) : (
@@ -181,7 +192,30 @@ export function SwapOrderScreen({route, navigation}: any) {
         </View>
       )}
 
-      {payoutDone && (
+      {payoutDone && Math.abs(diffPct) >= 5 && (
+        <View style={styles.notice}>
+          <Text style={styles.noticeText}>
+            {t(diffPct < 0 ? 'swapOrder.diffLess' : 'swapOrder.diffMore', {
+              pct: Math.abs(diffPct).toFixed(1),
+            })}
+          </Text>
+        </View>
+      )}
+
+      {payoutDone && order.payoutLoose && (
+        <View style={styles.notice}>
+          <Text style={styles.noticeText}>
+            {t('swapOrder.looseNotice', {tick: order.receiveCoin})}
+          </Text>
+          <TouchableOpacity
+            style={[styles.ghostBtn, styles.rejectBtn]}
+            onPress={() => rejectPayout(order.id)}>
+            <Text style={styles.ghostBtnText}>{t('swapOrder.notThisPayout')}</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {payoutDone && !order.payoutLoose && (
         <Text style={styles.hint}>
           {t('swapOrder.matchHint', {tick: order.receiveCoin})}
         </Text>
@@ -297,5 +331,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
+  rejectBtn: {flex: 0, marginTop: spacing.sm},
   ghostBtnText: {color: colors.textSecondary, fontSize: fontSize.md},
 });

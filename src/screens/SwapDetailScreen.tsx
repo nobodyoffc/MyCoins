@@ -10,6 +10,7 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
+  Modal,
 } from 'react-native';
 import {SwapService} from './SwapListScreen';
 import {CoinType} from '../coins/types';
@@ -20,6 +21,11 @@ import {useAccountStore} from '../store/account-store';
 import {useWalletStore} from '../store/wallet-store';
 import {snapshotIncoming, useSwapStore} from '../store/swap-store';
 import {SWAP_ACT_SUFFIX, specialSwapAct} from '../utils/swap-act';
+import {
+  IMPACT_HIGH,
+  IMPACT_WARN,
+  estimateSwap,
+} from '../utils/swap-math';
 import {colors, spacing, fontSize} from '../utils/theme';
 import {useT} from '../i18n';
 import {useSecureWhile} from '../utils/screen-security';
@@ -53,6 +59,7 @@ export function SwapDetailScreen({route, navigation}: any) {
   const [gDecimals, setGDecimals] = useState(8);
   const [mDecimals, setMDecimals] = useState(8);
   const [loadingPool, setLoadingPool] = useState(true);
+  const [priceImpact, setPriceImpact] = useState(0);
 
   // Swap direction: 'buyMoney' = send goods get money, 'buyGoods' = send money get goods
   const [direction, setDirection] = useState<'buyMoney' | 'buyGoods'>('buyMoney');
@@ -75,24 +82,27 @@ export function SwapDetailScreen({route, navigation}: any) {
     fetchPoolBalances();
   }, []);
 
-  const fetchPoolBalances = async () => {
+  /** Reads both pool reserves and returns them. */
+  const fetchPoolBalances = async (): Promise<{g: number; m: number} | null> => {
     setLoadingPool(true);
     try {
       const {COINS} = require('../coins/registry');
+      let g = gPoolRaw;
+      let m = mPoolRaw;
       if (goodsCoin) {
         setGDecimals(COINS[goodsCoin].decimals);
-        const gProvider = getProvider(goodsCoin);
-        const gBal = await gProvider.getBalance(p.gAddr);
-        setGPoolRaw(Number(gBal));
+        g = Number(await getProvider(goodsCoin).getBalance(p.gAddr));
+        setGPoolRaw(g);
       }
       if (moneyCoin) {
         setMDecimals(COINS[moneyCoin].decimals);
-        const mProvider = getProvider(moneyCoin);
-        const mBal = await mProvider.getBalance(p.mAddr);
-        setMPoolRaw(Number(mBal));
+        m = Number(await getProvider(moneyCoin).getBalance(p.mAddr));
+        setMPoolRaw(m);
       }
+      return {g, m};
     } catch (err: any) {
       console.warn('[SwapDetail] Failed to fetch pool:', err.message);
+      return null;
     } finally {
       setLoadingPool(false);
     }
@@ -114,35 +124,22 @@ export function SwapDetailScreen({route, navigation}: any) {
     return parseInt(int + frac, 10) || 0;
   };
 
-  // AMM calculation: x*y=k
+  // AMM calculation: x*y=k, against the given (or last read) reserves.
+  const estimateFor = (input: string, g = gPoolRaw, m = mPoolRaw) => {
+    if (!input || !(parseFloat(input) > 0)) return null;
+    const inDecimals = direction === 'buyMoney' ? gDecimals : mDecimals;
+    const deltaIn = toRaw(input, inDecimals);
+    return direction === 'buyMoney'
+      ? estimateSwap(g, m, deltaIn, swapFeeRate)
+      : estimateSwap(m, g, deltaIn, swapFeeRate);
+  };
+
   const calculate = (input: string) => {
     setInputAmount(input);
-    const x = gPoolRaw;
-    const y = mPoolRaw;
-    if (x === 0 || y === 0 || !input || parseFloat(input) <= 0) {
-      setOutputAmount('');
-      return;
-    }
-    const k = x * y;
-    const inDecimals = direction === 'buyMoney' ? gDecimals : mDecimals;
+    const est = estimateFor(input);
     const outDecimals = direction === 'buyMoney' ? mDecimals : gDecimals;
-    const deltaIn = toRaw(input, inDecimals);
-
-    if (direction === 'buyMoney') {
-      // Send goods, receive money
-      const newX = x + deltaIn;
-      const newY = Math.floor(k / newX);
-      const deltaOut = y - newY;
-      const received = Math.floor(deltaOut * (1 - swapFeeRate));
-      setOutputAmount(received > 0 ? toHuman(received, outDecimals) : '0');
-    } else {
-      // Send money, receive goods
-      const newY = y + deltaIn;
-      const newX = Math.floor(k / newY);
-      const deltaOut = x - newX;
-      const received = Math.floor(deltaOut * (1 - swapFeeRate));
-      setOutputAmount(received > 0 ? toHuman(received, outDecimals) : '0');
-    }
+    setOutputAmount(est ? toHuman(est.outRaw, outDecimals) : '');
+    setPriceImpact(est ? est.priceImpact : 0);
   };
 
   const sendTick = direction === 'buyMoney' ? gTick : mTick;
@@ -172,7 +169,16 @@ export function SwapDetailScreen({route, navigation}: any) {
       : (gPoolRaw / Math.pow(10, gDecimals)) / (mPoolRaw / Math.pow(10, mDecimals))
     : 0;
 
-  const handleSwap = () => {
+  const impactColor =
+    priceImpact >= IMPACT_HIGH
+      ? colors.error
+      : priceImpact >= IMPACT_WARN
+        ? colors.warning
+        : colors.text;
+  const showRisk =
+    !!outputAmount && priceImpact >= IMPACT_WARN;
+
+  const handleSwap = async () => {
     if (!inputAmount || parseFloat(inputAmount) <= 0) {
       Alert.alert(t('common.error'), t('swapDetail.enterAmount'));
       return;
@@ -196,8 +202,50 @@ export function SwapDetailScreen({route, navigation}: any) {
       Alert.alert(t('common.error'), t('swapDetail.watchOnlyError'));
       return;
     }
-    setPassword('');
-    setShowConfirm(true);
+
+    // Re-read the pool: the screen may have been open a while.
+    const before = estimateFor(inputAmount);
+    const fresh = await fetchPoolBalances();
+    const est = fresh ? estimateFor(inputAmount, fresh.g, fresh.m) : before;
+    if (!est || est.outRaw <= 0) {
+      Alert.alert(t('common.error'), t('swapDetail.noOutput'));
+      return;
+    }
+    const outHuman = toHuman(est.outRaw, receiveDecimals);
+    setOutputAmount(outHuman);
+    setPriceImpact(est.priceImpact);
+
+    const reasons: string[] = [];
+    if (before && est.outRaw < before.outRaw * 0.99) {
+      reasons.push(
+        t('swapDetail.riskPoolMoved', {
+          was: toHuman(before.outRaw, receiveDecimals),
+          now: outHuman,
+          tick: receiveTick,
+        }),
+      );
+    }
+    if (est.priceImpact >= IMPACT_HIGH) {
+      reasons.push(
+        t('swapDetail.riskImpact', {pct: (est.priceImpact * 100).toFixed(1)}),
+      );
+    }
+    const proceed = () => {
+      setPassword('');
+      setShowConfirm(true);
+    };
+    if (reasons.length === 0) {
+      proceed();
+      return;
+    }
+    Alert.alert(
+      t('swapDetail.riskTitle'),
+      reasons.join('\n\n') + '\n\n' + t('swapDetail.riskTail'),
+      [
+        {text: t('common.cancel'), style: 'cancel'},
+        {text: t('swapDetail.swapAnyway'), style: 'destructive', onPress: proceed},
+      ],
+    );
   };
 
   const handleConfirmSwap = async () => {
@@ -264,6 +312,8 @@ export function SwapDetailScreen({route, navigation}: any) {
           receiveCoin,
           receiveAddress,
           expectedRaw: String(toRaw(outputAmount || '0', receiveDecimals)),
+          receivePoolRaw: String(direction === 'buyMoney' ? mPoolRaw : gPoolRaw),
+          priceImpact,
           baselineTxids,
         });
         navigation.replace('SwapOrder', {orderId: result.txid});
@@ -317,14 +367,14 @@ export function SwapDetailScreen({route, navigation}: any) {
       <View style={styles.directionRow}>
         <TouchableOpacity
           style={[styles.dirButton, direction === 'buyMoney' && styles.dirButtonActive]}
-          onPress={() => { setDirection('buyMoney'); setInputAmount(''); setOutputAmount(''); }}>
+          onPress={() => { setDirection('buyMoney'); setInputAmount(''); setOutputAmount(''); setPriceImpact(0); }}>
           <Text style={[styles.dirText, direction === 'buyMoney' && styles.dirTextActive]}>
             {gTick} → {mTick}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.dirButton, direction === 'buyGoods' && styles.dirButtonActive]}
-          onPress={() => { setDirection('buyGoods'); setInputAmount(''); setOutputAmount(''); }}>
+          onPress={() => { setDirection('buyGoods'); setInputAmount(''); setOutputAmount(''); setPriceImpact(0); }}>
           <Text style={[styles.dirText, direction === 'buyGoods' && styles.dirTextActive]}>
             {mTick} → {gTick}
           </Text>
@@ -367,6 +417,14 @@ export function SwapDetailScreen({route, navigation}: any) {
           </Text>
         </View>
 
+        {!!outputAmount && (
+          <View style={styles.feeRow}>
+            <Text style={styles.feeLabel}>{t('swapDetail.priceImpact')}</Text>
+            <Text style={[styles.feeValue, {color: impactColor}]}>
+              {priceImpact < 0.0001 ? '<0.01' : (priceImpact * 100).toFixed(2)}%
+            </Text>
+          </View>
+        )}
         <View style={styles.feeRow}>
           <Text style={styles.feeLabel}>{t('swapDetail.totalFee')}</Text>
           <Text style={styles.feeValue}>{(swapFeeRate * 100).toFixed(1)}%</Text>
@@ -378,6 +436,23 @@ export function SwapDetailScreen({route, navigation}: any) {
           </Text>
         </View>
       </View>
+
+      {showRisk && (
+        <View
+          style={[
+            styles.riskBox,
+            priceImpact >= IMPACT_HIGH && {
+              borderColor: colors.error + '66',
+              backgroundColor: colors.error + '12',
+            },
+          ]}>
+          <Text style={styles.riskText}>
+            {t('swapDetail.riskNote', {
+              confirms: direction === 'buyMoney' ? p.gConfirm : p.mConfirm,
+            })}
+          </Text>
+        </View>
+      )}
 
       {(sendCoin === CoinType.BTC || receiveCoin === CoinType.BTC) && btcPair && (
         <View>
@@ -399,6 +474,20 @@ export function SwapDetailScreen({route, navigation}: any) {
           </Text>
         )}
       </TouchableOpacity>
+
+      {/* Waiting dialog: from the password confirm until the order page opens.
+          Back is ignored so the deposit is never left half-recorded. */}
+      <Modal visible={sending} transparent animationType="fade" onRequestClose={() => {}}>
+        <View style={styles.waitOverlay}>
+          <View style={styles.waitBox}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={styles.waitTitle}>{t('swapDetail.submitting')}</Text>
+            <Text style={styles.waitText}>
+              {t('swapDetail.submittingMsg', {inputAmount, sendTick})}
+            </Text>
+          </View>
+        </View>
+      </Modal>
 
       {/* Password confirmation modal */}
       {showConfirm && (
@@ -514,6 +603,16 @@ const styles = StyleSheet.create({
   },
   feeLabel: {fontSize: fontSize.sm, color: colors.textSecondary},
   feeValue: {fontSize: fontSize.sm, color: colors.text, fontWeight: '600'},
+  riskBox: {
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.sm,
+    padding: spacing.md,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.warning + '59',
+    backgroundColor: colors.warning + '1a',
+  },
+  riskText: {fontSize: fontSize.sm, color: colors.text, lineHeight: 20},
   swapButton: {
     backgroundColor: colors.primary, borderRadius: 12, padding: spacing.md,
     alignItems: 'center', margin: spacing.lg,
@@ -528,6 +627,22 @@ const styles = StyleSheet.create({
   confirmBox: {
     backgroundColor: colors.surface, borderRadius: 16, padding: spacing.xl,
     width: '100%', maxWidth: 360,
+  },
+  waitOverlay: {
+    flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center',
+    alignItems: 'center', padding: spacing.lg,
+  },
+  waitBox: {
+    backgroundColor: colors.surface, borderRadius: 16, padding: spacing.xl,
+    width: '100%', maxWidth: 320, alignItems: 'center',
+  },
+  waitTitle: {
+    fontSize: fontSize.lg, fontWeight: '600', color: colors.text,
+    marginTop: spacing.md,
+  },
+  waitText: {
+    fontSize: fontSize.sm, color: colors.textSecondary, textAlign: 'center',
+    marginTop: spacing.xs, lineHeight: 20,
   },
   confirmTitle: {fontSize: fontSize.xl, fontWeight: 'bold', color: colors.text, marginBottom: spacing.md},
   confirmDesc: {fontSize: fontSize.md, color: colors.textSecondary, marginBottom: spacing.lg},
