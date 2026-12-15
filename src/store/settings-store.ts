@@ -9,6 +9,21 @@ interface APIEndpoint {
   apiKey?: string;
 }
 
+// Trezor's public BCH Blockbook (bch1.trezor.io) stopped serving the API.
+// Endpoints saved with it move to the replacement Blockbook server.
+const DEAD_BCH_HOST = 'bch1.trezor.io';
+const BCH_BLOCKBOOK_URL = 'https://bchblockexplorer.com';
+
+function migrateApiEndpoints(
+  endpoints: Partial<Record<CoinType, APIEndpoint>>,
+): Partial<Record<CoinType, APIEndpoint>> {
+  const bch = endpoints[CoinType.BCH];
+  if (bch?.baseUrl?.includes(DEAD_BCH_HOST)) {
+    return {...endpoints, [CoinType.BCH]: {...bch, baseUrl: BCH_BLOCKBOOK_URL}};
+  }
+  return endpoints;
+}
+
 interface SettingsState {
   apiEndpoints: Partial<Record<CoinType, APIEndpoint>>;
   apiProviderTypes: Record<string, string>; // groupKey -> presetKey
@@ -82,7 +97,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       if (json) {
         const data = JSON.parse(json);
         set({
-          apiEndpoints: data.apiEndpoints || {},
+          apiEndpoints: migrateApiEndpoints(data.apiEndpoints || {}),
           apiProviderTypes: data.apiProviderTypes || {},
           customApiUrl: data.customApiUrl || '',
           autoLockMinutes: data.autoLockMinutes ?? 5,

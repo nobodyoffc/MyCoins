@@ -100,7 +100,7 @@ const ALL_API_GROUPS = [
     color: coinColor(CoinType.BCH),
     desc: 'API provider for Bitcoin Cash.',
     presets: [
-      {key: 'blockbook', label: 'Blockbook (Trezor)', url: 'https://bch1.trezor.io', provider: 'blockbook', showApiKey: false, default: true},
+      {key: 'blockbook', label: 'BCH Block Explorer (Blockbook)', url: 'https://bchblockexplorer.com', provider: 'blockbook', showApiKey: false, default: true},
       {key: 'blockchair', label: 'Blockchair', url: 'https://api.blockchair.com', provider: 'blockchair', showApiKey: true},
       {key: 'custom', label: 'Custom URL…', url: '', provider: 'blockbook', showApiKey: false},
     ] as Preset[],
