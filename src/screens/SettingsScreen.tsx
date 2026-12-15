@@ -23,7 +23,7 @@ import {colors, spacing, fontSize} from '../utils/theme';
 import {BlockCypherAPI} from '../api/providers/blockcypher';
 import {BlockchairAPI} from '../api/providers/blockchair';
 import {BlockbookAPI} from '../api/providers/blockbook';
-import {EthereumAPI} from '../api/providers/ethereum';
+import {EthereumAPI, EthHistoryProvider, resolveEthHistory, PUBLICNODE_RPC_URL, DRPC_RPC_URL} from '../api/providers/ethereum';
 import {setProvider} from '../api/api-registry';
 import {useT, useI18nStore, LangSetting} from '../i18n';
 import {Avatar} from '../components/Avatar';
@@ -116,7 +116,9 @@ const ALL_API_GROUPS = [
       // transactions — history comes from Routescan, or Etherscan with a key (see below).
       // Ankr was dropped: its public endpoint now requires a key in the URL
       // (use Custom URL with https://rpc.ankr.com/eth/<key> instead).
-      {key: 'publicnode', label: 'PublicNode', url: 'https://ethereum-rpc.publicnode.com', provider: 'ethereum', showApiKey: false, default: true},
+      // PublicNode and dRPC are free and keyless, and each is the other's backup.
+      {key: 'publicnode', label: 'PublicNode', url: PUBLICNODE_RPC_URL, provider: 'ethereum', showApiKey: false, default: true},
+      {key: 'drpc', label: 'dRPC', url: DRPC_RPC_URL, provider: 'ethereum', showApiKey: false},
       {key: 'custom', label: 'Custom URL…', url: '', provider: 'ethereum', showApiKey: false},
     ] as Preset[],
   },
@@ -127,8 +129,12 @@ const API_GROUPS = ALL_API_GROUPS.filter(g => g.coins.some(c => !isCoinHidden(c)
 
 // Transaction history for the ETH group (ETH, USDT, USDC). Its API key is
 // stored as the ETH endpoint's apiKey.
-const ROUTESCAN_HOST = 'api.routescan.io';
 const ROUTESCAN_SITE = 'https://routescan.io';
+// Where ETH, USDT and USDC history comes from; saved as apiProviderTypes.ethHistory.
+const ETH_HISTORY_OPTIONS: {key: EthHistoryProvider; label: string; host: string}[] = [
+  {key: 'routescan', label: 'Routescan', host: 'api.routescan.io'},
+  {key: 'etherscan', label: 'Etherscan', host: 'api.etherscan.io'},
+];
 const ETHERSCAN_KEY_PAGE = 'https://etherscan.io/myapikey';
 
 function getDefaultPresetKey(group: typeof API_GROUPS[0]): string {
@@ -165,6 +171,7 @@ export function SettingsScreen({navigation}: any) {
   const [groups, setGroups] = useState<Record<string, GroupState>>({});
   const [selectedPresets, setSelectedPresets] = useState<Record<string, string>>({});
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  const [ethHistory, setEthHistory] = useState<EthHistoryProvider>('routescan');
 
   useEffect(() => {
     const initial: Record<string, GroupState> = {};
@@ -189,6 +196,7 @@ export function SettingsScreen({navigation}: any) {
     }
     setGroups(initial);
     setSelectedPresets(initialPresets);
+    setEthHistory(resolveEthHistory(apiProviderTypes.ethHistory, apiEndpoints[CoinType.ETH]?.apiKey));
   }, [apiEndpoints, apiProviderTypes, customApiUrl]);
 
   // Fee rate inputs, keyed by coin
@@ -231,6 +239,11 @@ export function SettingsScreen({navigation}: any) {
     const apiKey = state.apiKey.trim() || undefined;
     const providerType = preset?.provider || 'blockcypher';
 
+    if (group.key === 'eth' && ethHistory === 'etherscan' && !apiKey) {
+      Alert.alert(t('common.error'), t('settings.etherscanKeyRequired'));
+      return;
+    }
+
     for (const coin of group.coins) {
       setApiEndpoint(coin, {baseUrl: url, apiKey});
     }
@@ -255,8 +268,9 @@ export function SettingsScreen({navigation}: any) {
     }
 
     if (group.key === 'eth') {
+      setApiProviderType('ethHistory', ethHistory);
       for (const coin of group.coins) {
-        setProvider(coin, new EthereumAPI(coin, {baseUrl: url, apiKey}));
+        setProvider(coin, new EthereumAPI(coin, {baseUrl: url, apiKey, history: ethHistory}));
       }
     }
 
@@ -439,33 +453,81 @@ export function SettingsScreen({navigation}: any) {
               </>
             )}
 
-            {group.key === 'eth' && (
+            {group.key === 'eth' && (() => {
+              const history = ETH_HISTORY_OPTIONS.find(o => o.key === ethHistory)!;
+              return (
               <View style={styles.subSection}>
                 <Text style={styles.subSectionTitle}>{t('settings.etherscanTitle')}</Text>
-                <Text style={styles.presetUrl}>{ROUTESCAN_HOST}</Text>
-                <Text style={styles.apiCardDesc}>
-                  <Text style={styles.link} onPress={() => Linking.openURL(ROUTESCAN_SITE)}>
-                    Powered by Routescan.io APIs
+                <Text style={styles.fieldLabel}>{t('settings.historyProvider')}</Text>
+                <TouchableOpacity
+                  style={styles.dropdown}
+                  onPress={() => setOpenDropdown('ethHistory')}>
+                  <Text style={styles.dropdownText}>{history.label}</Text>
+                  <Text style={styles.dropdownArrow}>▼</Text>
+                </TouchableOpacity>
+                <Text style={styles.presetUrl}>{history.host}</Text>
+
+                <Modal
+                  visible={openDropdown === 'ethHistory'}
+                  transparent
+                  animationType="fade"
+                  onRequestClose={() => setOpenDropdown(null)}>
+                  <TouchableOpacity
+                    style={styles.modalOverlay}
+                    activeOpacity={1}
+                    onPress={() => setOpenDropdown(null)}>
+                    <View style={styles.modalContent}>
+                      <Text style={styles.modalTitle}>{t('settings.historyProvider')}</Text>
+                      {ETH_HISTORY_OPTIONS.map(opt => (
+                        <TouchableOpacity
+                          key={opt.key}
+                          style={[styles.modalItem, ethHistory === opt.key && {backgroundColor: group.color}]}
+                          onPress={() => {
+                            setEthHistory(opt.key);
+                            setOpenDropdown(null);
+                          }}>
+                          <Text style={[styles.modalItemText, ethHistory === opt.key && styles.modalItemTextActive]}>
+                            {opt.label}
+                          </Text>
+                          <Text style={[styles.modalItemUrl, ethHistory === opt.key && styles.modalItemUrlActive]}>
+                            {opt.host}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </TouchableOpacity>
+                </Modal>
+
+                {ethHistory === 'routescan' ? (
+                  <Text style={styles.apiCardDesc}>
+                    {t('settings.routescanHint')}{' '}
+                    <Text style={styles.link} onPress={() => Linking.openURL(ROUTESCAN_SITE)}>
+                      Powered by Routescan.io APIs
+                    </Text>
                   </Text>
-                </Text>
-                <Text style={styles.fieldLabel}>{t('settings.etherscanKey')}</Text>
-                <TextInput
-                  style={[styles.input, styles.monoInput]}
-                  value={state.apiKey}
-                  onChangeText={v => updateGroup(group.key, 'apiKey', v)}
-                  placeholder={t('settings.etherscanPlaceholder')}
-                  placeholderTextColor={colors.textLight}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-                <Text style={styles.apiCardDesc}>
-                  {t('settings.etherscanHint')}{' '}
-                  <Text style={styles.link} onPress={() => Linking.openURL(ETHERSCAN_KEY_PAGE)}>
-                    etherscan.io/myapikey
-                  </Text>
-                </Text>
+                ) : (
+                  <>
+                    <Text style={styles.fieldLabel}>{t('settings.etherscanKey')}</Text>
+                    <TextInput
+                      style={[styles.input, styles.monoInput]}
+                      value={state.apiKey}
+                      onChangeText={v => updateGroup(group.key, 'apiKey', v)}
+                      placeholder={t('settings.etherscanPlaceholder')}
+                      placeholderTextColor={colors.textLight}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                    <Text style={styles.apiCardDesc}>
+                      {t('settings.etherscanHint')}{' '}
+                      <Text style={styles.link} onPress={() => Linking.openURL(ETHERSCAN_KEY_PAGE)}>
+                        etherscan.io/myapikey
+                      </Text>
+                    </Text>
+                  </>
+                )}
               </View>
-            )}
+              );
+            })()}
 
             <TouchableOpacity
               style={[styles.saveButton, {backgroundColor: group.color}]}

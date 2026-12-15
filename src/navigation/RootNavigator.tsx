@@ -260,6 +260,7 @@ export function RootNavigator() {
         ethRpcUrl:
           settings.apiProviderTypes.eth === 'ankr' ? undefined : ethEndpoint?.baseUrl,
         etherscanApiKey: ethEndpoint?.apiKey,
+        ethHistory: settings.apiProviderTypes.ethHistory,
       });
     });
   }, []);
