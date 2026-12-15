@@ -113,7 +113,7 @@ const ALL_API_GROUPS = [
     desc: 'Ethereum JSON-RPC for balances and broadcasting.',
     presets: [
       // RPC node: balances, nonce, gas and broadcast. It can't list past
-      // transactions — history always comes from Etherscan (see below).
+      // transactions — history comes from Routescan, or Etherscan with a key (see below).
       // Ankr was dropped: its public endpoint now requires a key in the URL
       // (use Custom URL with https://rpc.ankr.com/eth/<key> instead).
       {key: 'publicnode', label: 'PublicNode', url: 'https://ethereum-rpc.publicnode.com', provider: 'ethereum', showApiKey: false, default: true},
@@ -127,7 +127,8 @@ const API_GROUPS = ALL_API_GROUPS.filter(g => g.coins.some(c => !isCoinHidden(c)
 
 // Transaction history for the ETH group (ETH, USDT, USDC). Its API key is
 // stored as the ETH endpoint's apiKey.
-const ETHERSCAN_URL = 'https://api.etherscan.io/v2/api';
+const ROUTESCAN_HOST = 'api.routescan.io';
+const ROUTESCAN_SITE = 'https://routescan.io';
 const ETHERSCAN_KEY_PAGE = 'https://etherscan.io/myapikey';
 
 function getDefaultPresetKey(group: typeof API_GROUPS[0]): string {
@@ -441,7 +442,12 @@ export function SettingsScreen({navigation}: any) {
             {group.key === 'eth' && (
               <View style={styles.subSection}>
                 <Text style={styles.subSectionTitle}>{t('settings.etherscanTitle')}</Text>
-                <Text style={styles.presetUrl}>{ETHERSCAN_URL}</Text>
+                <Text style={styles.presetUrl}>{ROUTESCAN_HOST}</Text>
+                <Text style={styles.apiCardDesc}>
+                  <Text style={styles.link} onPress={() => Linking.openURL(ROUTESCAN_SITE)}>
+                    Powered by Routescan.io APIs
+                  </Text>
+                </Text>
                 <Text style={styles.fieldLabel}>{t('settings.etherscanKey')}</Text>
                 <TextInput
                   style={[styles.input, styles.monoInput]}
