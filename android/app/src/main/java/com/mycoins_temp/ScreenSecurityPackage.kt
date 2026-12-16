@@ -8,7 +8,11 @@ import com.facebook.react.module.model.ReactModuleInfoProvider
 
 class ScreenSecurityPackage : BaseReactPackage() {
   override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? =
-      if (name == ScreenSecurityModule.NAME) ScreenSecurityModule(reactContext) else null
+      when (name) {
+        ScreenSecurityModule.NAME -> ScreenSecurityModule(reactContext)
+        MCArgon2Module.NAME -> MCArgon2Module(reactContext)
+        else -> null
+      }
 
   override fun getReactModuleInfoProvider(): ReactModuleInfoProvider = ReactModuleInfoProvider {
     mapOf(
@@ -16,6 +20,15 @@ class ScreenSecurityPackage : BaseReactPackage() {
             ReactModuleInfo(
                 ScreenSecurityModule.NAME,
                 ScreenSecurityModule::class.java.name,
+                canOverrideExistingModule = false,
+                needsEagerInit = false,
+                isCxxModule = false,
+                isTurboModule = false,
+            ),
+        MCArgon2Module.NAME to
+            ReactModuleInfo(
+                MCArgon2Module.NAME,
+                MCArgon2Module::class.java.name,
                 canOverrideExistingModule = false,
                 needsEagerInit = false,
                 isCxxModule = false,

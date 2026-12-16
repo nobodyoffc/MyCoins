@@ -1,0 +1,19 @@
+// Argon2id in C for the JavaScript side (see NativeArgon2.java). A library of
+// its own so its CMake build doesn't take the app module's, which the React
+// Native Gradle plugin uses for autolinking.
+apply plugin: "com.android.library"
+
+android {
+    namespace "com.mycoins.argon2"
+    compileSdk rootProject.ext.compileSdkVersion
+    ndkVersion rootProject.ext.ndkVersion
+
+    defaultConfig {
+        minSdkVersion rootProject.ext.minSdkVersion
+    }
+    externalNativeBuild {
+        cmake {
+            path "src/main/cpp/CMakeLists.txt"
+        }
+    }
+}

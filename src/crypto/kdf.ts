@@ -1,6 +1,28 @@
+import {NativeModules} from 'react-native';
 import {argon2idAsync} from './vendor/noble-argon2.js';
 import {sha256} from './hash';
-import {utf8ToBytes} from './encoding';
+import {bytesToHex, hexToBytes, utf8ToBytes} from './encoding';
+
+/**
+ * The reference C Argon2, when the app carries it (iOS: ios/MyCoins/MCArgon2.m;
+ * Android: android/mcargon2 through MCArgon2Module.kt). Hermes runs the
+ * JavaScript one without a JIT: at these parameters it took about a minute on
+ * an iPhone 16 and on Android phones, against about a second natively. Both
+ * give the same bytes (the iOS repo's tools/check-argon2.sh compares them).
+ * Jest has no native modules, so tests run the JavaScript one.
+ */
+const nativeArgon2:
+  | {
+      argon2id(
+        passwordHex: string,
+        saltHex: string,
+        iterations: number,
+        memoryKiB: number,
+        parallelism: number,
+        length: number,
+      ): Promise<string>;
+    }
+  | undefined = NativeModules.MCArgon2;
 
 /**
  * Key derivation functions available when turning a secret phrase into a prikey.
@@ -26,7 +48,7 @@ export const DERIVED_KEY_LEN = 32;
  * phrase alone and keeps it compatible with Safe/Freer, which derive with
  * `Kdf.Argon2id_No1_NrC7` and `new byte[0]`.
  *
- * Argon2id is deliberately slow (a few seconds on a phone). `onProgress` reports
+ * In JavaScript Argon2id is slow (a minute on a phone). `onProgress` reports
  * completion in the 0..1 range so callers can show a progress indicator; the
  * derivation yields to the event loop between chunks, so the UI stays responsive.
  */
@@ -34,7 +56,34 @@ export async function deriveKeyArgon2id(
   phrase: string,
   onProgress?: (progress: number) => void,
 ): Promise<Uint8Array> {
-  return argon2idAsync(utf8ToBytes(phrase), new Uint8Array(0), {
+  return argon2id(utf8ToBytes(phrase), new Uint8Array(0), onProgress);
+}
+
+/**
+ * Argon2id_No1_NrC7 over raw bytes with a given salt. A Freer/Safe Password
+ * cipher (`"kdf":"Argon2id@No1_NrC7"`) derives its AES key this way from the
+ * UTF-8 password, with the cipher's IV as the salt.
+ */
+export async function argon2id(
+  password: Uint8Array,
+  salt: Uint8Array,
+  onProgress?: (progress: number) => void,
+): Promise<Uint8Array> {
+  if (nativeArgon2) {
+    // One call with nothing to report in between; it is over before a
+    // progress bar would have moved.
+    const hex = await nativeArgon2.argon2id(
+      bytesToHex(password),
+      bytesToHex(salt),
+      ARGON2ID_ITERATIONS,
+      ARGON2ID_MEMORY_KIB,
+      ARGON2ID_PARALLELISM,
+      DERIVED_KEY_LEN,
+    );
+    onProgress?.(1);
+    return hexToBytes(hex);
+  }
+  return argon2idAsync(password, salt, {
     t: ARGON2ID_ITERATIONS,
     m: ARGON2ID_MEMORY_KIB,
     p: ARGON2ID_PARALLELISM,

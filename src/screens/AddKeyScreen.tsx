@@ -106,7 +106,8 @@ export function AddKeyScreen({navigation}: any) {
               Alert.alert(t('common.error'), t('addKey.errorEnterCipherPassword'));
               return;
             }
-            entry = await importKeyCipher(inputValue.trim(), cipherPassword);
+            // A Freer cipher derives its key with Argon2id: seconds on a phone.
+            entry = await importKeyCipher(inputValue.trim(), cipherPassword, setKdfProgress);
           } else {
             Alert.alert(t('common.error'), t('addKey.errorUnknownPrikey'));
             return;
@@ -335,9 +336,14 @@ export function AddKeyScreen({navigation}: any) {
       )}
 
       {kdfProgress !== null && (
-        <Text style={styles.kdfProgress}>
-          {t('addKey.kdfDeriving', {percent: Math.round(kdfProgress * 100)})}
-        </Text>
+        <View style={styles.kdfProgressBox}>
+          <View style={styles.kdfProgressTrack}>
+            <View style={[styles.kdfProgressFill, {width: `${Math.round(kdfProgress * 100)}%`}]} />
+          </View>
+          <Text style={styles.kdfProgress}>
+            {t('addKey.kdfDeriving', {percent: Math.round(kdfProgress * 100)})}
+          </Text>
+        </View>
       )}
 
       <QrScannerModal
@@ -451,12 +457,25 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
     lineHeight: 18,
   },
+  kdfProgressBox: {
+    marginTop: -spacing.md,
+    marginBottom: spacing.xxl,
+  },
+  kdfProgressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.border,
+    overflow: 'hidden',
+  },
+  kdfProgressFill: {
+    height: '100%',
+    backgroundColor: colors.primary,
+  },
   kdfProgress: {
     fontSize: fontSize.sm,
     color: colors.textSecondary,
     textAlign: 'center',
-    marginTop: -spacing.lg,
-    marginBottom: spacing.xxl,
+    marginTop: spacing.xs,
   },
   input: {
     backgroundColor: colors.surface,
