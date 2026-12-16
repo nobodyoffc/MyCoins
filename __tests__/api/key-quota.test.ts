@@ -1,6 +1,6 @@
 jest.mock('../../src/api/http', () => ({fetchWithTimeout: jest.fn()}));
 
-import {fetchKeyQuota, InvalidKeyError} from '../../src/api/key-quota';
+import {fetchKeyQuota, InvalidKeyError, NetworkError} from '../../src/api/key-quota';
 import {fetchWithTimeout} from '../../src/api/http';
 
 const fetchMock = fetchWithTimeout as jest.Mock;
@@ -105,5 +105,22 @@ describe('Etherscan key usage', () => {
     const err = await fetchKeyQuota('etherscan', 'k', '').catch(e => e);
     expect(err).not.toBeInstanceOf(InvalidKeyError);
     expect(err.message).toBe('Max rate limit reached');
+  });
+});
+
+describe('network failures', () => {
+  test('no answer names the host, not the key', async () => {
+    fetchMock.mockReturnValue(Promise.reject(new TypeError('Network request failed')));
+    const err = await fetchKeyQuota('etherscan', 'SECRETKEY123', '').catch(e => e);
+    expect(err).toBeInstanceOf(NetworkError);
+    expect(err.host).toBe('api.etherscan.io');
+    expect(err.message).not.toContain('SECRETKEY123');
+  });
+
+  test('a custom BlockCypher URL names its own host', async () => {
+    fetchMock.mockReturnValue(Promise.reject(new Error('Request timed out after 10000ms')));
+    const err = await fetchKeyQuota('blockcypher', 'k', 'https://my-proxy.example:8443/v1').catch(e => e);
+    expect(err).toBeInstanceOf(NetworkError);
+    expect(err.host).toBe('my-proxy.example:8443');
   });
 });
