@@ -28,6 +28,7 @@ import {setProvider} from '../api/api-registry';
 import {useT, useI18nStore, LangSetting} from '../i18n';
 import {Avatar} from '../components/Avatar';
 import {BackupKeyModal} from '../components/BackupKeyModal';
+import {KeyQuotaLine, FchCreditLine} from '../components/KeyQuotaLine';
 import {version as appVersion} from '../../package.json';
 
 const DESC_KEYS: Record<string, string> = {
@@ -360,6 +361,16 @@ export function SettingsScreen({navigation}: any) {
         const presetKey = selectedPresets[group.key] || getDefaultPresetKey(group);
         const activePreset = group.presets.find(p => p.key === presetKey);
         const isCustom = presetKey === 'custom';
+        // Key usage is for the saved settings, and only while that's what's picked.
+        const savedEndpoint = apiEndpoints[group.coins[0]];
+        const savedPresetKey = apiProviderTypes[group.key] || getDefaultPresetKey(group);
+        const savedPreset = group.presets.find(p => p.key === savedPresetKey);
+        const savedUrl = savedPresetKey === 'custom' ? savedEndpoint?.baseUrl || '' : savedPreset?.url || '';
+        const quotaProvider =
+          savedPresetKey === presetKey &&
+          (savedPreset?.provider === 'blockcypher' || savedPreset?.provider === 'blockchair')
+            ? savedPreset.provider
+            : null;
         return (
           <View key={group.key} style={styles.apiCard}>
             <View style={styles.apiCardHeader}>
@@ -450,8 +461,13 @@ export function SettingsScreen({navigation}: any) {
                   autoCapitalize="none"
                   autoCorrect={false}
                 />
+                {quotaProvider && savedUrl ? (
+                  <KeyQuotaLine provider={quotaProvider} apiKey={savedEndpoint?.apiKey} baseUrl={savedUrl} />
+                ) : null}
               </>
             )}
+
+            {group.key === 'fch' && <FchCreditLine />}
 
             {group.key === 'eth' && (() => {
               const history = ETH_HISTORY_OPTIONS.find(o => o.key === ethHistory)!;
@@ -517,6 +533,9 @@ export function SettingsScreen({navigation}: any) {
                       autoCapitalize="none"
                       autoCorrect={false}
                     />
+                    {resolveEthHistory(apiProviderTypes.ethHistory, savedEndpoint?.apiKey) === 'etherscan' && (
+                      <KeyQuotaLine provider="etherscan" apiKey={savedEndpoint?.apiKey} baseUrl="" />
+                    )}
                     <Text style={styles.apiCardDesc}>
                       {t('settings.etherscanHint')}{' '}
                       <Text style={styles.link} onPress={() => Linking.openURL(ETHERSCAN_KEY_PAGE)}>

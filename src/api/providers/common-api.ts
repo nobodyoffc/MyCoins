@@ -119,6 +119,8 @@ export class CommonAPI implements CoinAPI {
   private serverPubkey: Uint8Array | null = null;
   private serviceInfo: FCHServiceInfo | null = null;
   private lastBalanceSats: number | null = null;
+  // The last charged request was refused with 1004 (credit used up).
+  private creditExhausted = false;
   private lowCreditNotified = false;
   // In-flight getService fetch, shared so concurrent callers don't each fire one.
   private servicePromise: Promise<void> | null = null;
@@ -203,6 +205,7 @@ export class CommonAPI implements CoinAPI {
 
     // Handle error code 1004: credit exhausted — charged requests are blocked.
     if (respData.code === 1004) {
+      this.creditExhausted = true;
       this.lowCreditNotified = true; // suppress a redundant 'low' popup
       this.emitCreditEvent('exhausted', null);
       throw new Error('API balance exhausted. Please top up to continue using the service.');
@@ -223,6 +226,7 @@ export class CommonAPI implements CoinAPI {
     const balanceSats =
       typeof respData.balance === 'number' ? respData.balance : null;
     if (balanceSats !== null) this.lastBalanceSats = balanceSats;
+    this.creditExhausted = false;
     this.checkCredit(balanceSats);
 
     console.log(`[CommonAPI] ${endpoint} success`);
@@ -290,6 +294,11 @@ export class CommonAPI implements CoinAPI {
 
   getLastBalanceSats(): number | null {
     return this.lastBalanceSats;
+  }
+
+  /** Whether the last charged request was refused because the credit is used up. */
+  isCreditExhausted(): boolean {
+    return this.creditExhausted;
   }
 
   /**
