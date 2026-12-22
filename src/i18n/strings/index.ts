@@ -14,6 +14,7 @@ import send from './send';
 import receive from './receive';
 import txDetail from './txDetail';
 import swapList from './swapList';
+import swapHall from './swapHall';
 import swapDetail from './swapDetail';
 import swapOrder from './swapOrder';
 import components from './components';
@@ -34,6 +35,7 @@ const namespaces = {
   receive,
   txDetail,
   swapList,
+  swapHall,
   swapDetail,
   swapOrder,
   components,

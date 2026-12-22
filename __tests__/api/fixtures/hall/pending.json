@@ -1,0 +1,69 @@
+{
+  "credits": [
+    {
+      "event": {
+        "id": "2678bf082ba61d9c6a9923689ced793b8e6932a916653a395d5d75a831bb1931|FCH|dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|0",
+        "sid": "2678bf082ba61d9c6a9923689ced793b8e6932a916653a395d5d75a831bb1931",
+        "network": "FCH",
+        "txid": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "output": 0,
+        "amount": 89999999000,
+        "block": {
+          "height": 102,
+          "hash": "4444444444444444444444444444444444444444444444444444444444444444"
+        },
+        "included": 1230,
+        "position": 4,
+        "eligibleHeight": 103,
+        "kind": "INTERNAL",
+        "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "refundFee": 1000
+      },
+      "status": "CONFIRMING",
+      "sequence": 0,
+      "round": 0
+    },
+    {
+      "event": {
+        "id": "2678bf082ba61d9c6a9923689ced793b8e6932a916653a395d5d75a831bb1931|FCH|dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|1",
+        "sid": "2678bf082ba61d9c6a9923689ced793b8e6932a916653a395d5d75a831bb1931",
+        "network": "FCH",
+        "txid": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "output": 1,
+        "amount": 10000000000,
+        "block": {
+          "height": 102,
+          "hash": "4444444444444444444444444444444444444444444444444444444444444444"
+        },
+        "included": 1230,
+        "position": 4,
+        "eligibleHeight": 103,
+        "kind": "INTERNAL",
+        "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "refundFee": 1000
+      },
+      "status": "CONFIRMING",
+      "sequence": 0,
+      "round": 0
+    }
+  ],
+  "status": {
+    "coverage": "COMPLETE",
+    "tips": {
+      "fch": {
+        "height": 102,
+        "hash": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "bch": {
+        "height": 201,
+        "hash": "7777777777777777777777777777777777777777777777777777777777777777"
+      }
+    },
+    "checkedAt": 1797828805,
+    "tradingEnabled": false
+  },
+  "protocol": "SwapHall/observation/1",
+  "hallId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "mode": "CAPTURE",
+  "snapshotId": "c78a96f9fef7df3e11639926d0c77dd8924df752e8a6e09b53cf4c1e1fc95049"
+}

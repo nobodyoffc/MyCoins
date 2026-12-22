@@ -1,0 +1,66 @@
+{
+  "dealers": [
+    {
+      "service": {
+        "sid": "2678bf082ba61d9c6a9923689ced793b8e6932a916653a395d5d75a831bb1931",
+        "owner": "demo-owner",
+        "swapHallId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "swapBps": 20,
+        "hallBps": 5,
+        "fch": {
+          "dealer": "demo-fch-dealer",
+          "vault": "demo-fch-vault",
+          "recovery": "demo-fch-recovery",
+          "openingDealer": 1000000000000,
+          "openingVault": 9000000000000,
+          "openingRecovery": 0,
+          "confirmations": 2,
+          "refundFee": 1000
+        },
+        "bch": {
+          "dealer": "demo-bch-dealer",
+          "vault": "demo-bch-vault",
+          "recovery": "demo-bch-recovery",
+          "openingDealer": 200000000,
+          "openingVault": 800000000,
+          "openingRecovery": 0,
+          "confirmations": 2,
+          "refundFee": 500
+        }
+      },
+      "fch": {
+        "dealer": 1010000000000,
+        "vault": 9090249999000,
+        "recovery": 0,
+        "publicReserve": 10100249999000
+      },
+      "bch": {
+        "dealer": 210000000,
+        "vault": 800000000,
+        "recovery": 0,
+        "publicReserve": 1010000000
+      },
+      "available": false
+    }
+  ],
+  "status": {
+    "coverage": "COMPLETE",
+    "tips": {
+      "fch": {
+        "height": 102,
+        "hash": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "bch": {
+        "height": 201,
+        "hash": "7777777777777777777777777777777777777777777777777777777777777777"
+      }
+    },
+    "checkedAt": 1797828805,
+    "tradingEnabled": false
+  },
+  "protocol": "SwapHall/observation/1",
+  "hallId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "mode": "CAPTURE",
+  "snapshotId": "c78a96f9fef7df3e11639926d0c77dd8924df752e8a6e09b53cf4c1e1fc95049"
+}

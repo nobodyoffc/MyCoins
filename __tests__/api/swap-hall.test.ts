@@ -1,0 +1,223 @@
+import { demoHallId, SwapHallReader } from '../../src/api/swap-hall';
+import dealers from './fixtures/hall/dealers.json';
+import history0 from './fixtures/hall/history0.json';
+import history1 from './fixtures/hall/history1.json';
+import history2 from './fixtures/hall/history2.json';
+import payment from './fixtures/hall/payment.json';
+import pending from './fixtures/hall/pending.json';
+
+const sid = dealers.dealers[0].service.sid;
+const page = (after: number) =>
+  '/dealers/' + sid + '/history?after=' + after + '&limit=1';
+const bch = 'e'.repeat(64);
+const fch = 'd'.repeat(64);
+const paymentPath = '/payments/BCH/' + bch;
+
+function fixture() {
+  const replies: Record<string, unknown> = {
+    '/dealers': dealers,
+    [page(0)]: history0,
+    [page(1)]: history1,
+    [page(2)]: history2,
+    [paymentPath]: payment,
+    ['/payments/FCH/' + fch]: pending,
+  };
+  const get = jest.fn(async (path: string) => {
+    if (!(path in replies)) {
+      throw new Error('offline');
+    }
+    return replies[path];
+  });
+  const client = new SwapHallReader(get, 1);
+  const load = async () => {
+    const directory = await client.directory(demoHallId);
+    const dealer = directory.dealers[0];
+    const history = await client.history(directory, dealer);
+    return { directory, dealer, history };
+  };
+  return { client, replies, get, load };
+}
+
+test('binds separate audit results to this payment, point in history and exact refund', async () => {
+  const { client, replies, load } = fixture();
+  const { directory, dealer, history } = await load();
+  const first = history[0];
+  const path = '/audit/' + first.charges!.payReference;
+  const read = () => client.audit(directory, dealer, first);
+  await expect(read()).rejects.toThrow();
+  const payerKey = '02' + 'b'.repeat(64);
+  const report = {
+    protocol: 'MySwap/audit/1',
+    orderId: first.id,
+    hallId: directory.hallId,
+    dealerFid: dealer.dealerFid,
+    owner: dealer.owner,
+    tradingEnabled: false,
+    status: 'UNVERIFIED',
+    stage: 'SERVICE',
+    bch: directory.tips.BCH,
+    fch: directory.tips.FCH,
+    deposit: {
+      block: {
+        ...first.block,
+        network: 'BCH',
+        time: first.included,
+        id: first.txid,
+        position: first.position,
+      },
+      amount: first.amount,
+      depth: 2,
+      payer: { publicKey: payerKey },
+    },
+  };
+  replies[path] = report;
+  expect(await read()).toMatchObject({
+    status: 'UNVERIFIED',
+    payerKey,
+    links: [],
+  });
+  for (const change of [
+    { orderId: 'other' },
+    { status: 'PAYOUT_OBSERVED' },
+    { bch: directory.tips.FCH },
+    { deposit: { ...report.deposit, amount: first.amount + 1 } },
+  ]) {
+    replies[path] = { ...report, ...change };
+    await expect(read()).rejects.toThrow();
+  }
+  const transfer = {
+    action: 'refund',
+    amount: first.amount - 500,
+    network: 'BCH',
+    depth: 2,
+    txid: fch,
+  };
+  const full = {
+    ...report,
+    status: 'REFUND_OBSERVED',
+    stage: 'COMPLETE_RANGE',
+    terms: { ...dealer, fch: dealer.FCH, bch: dealer.BCH },
+    settlement: { status: 'REFUND_OBSERVED', transfer },
+  };
+  replies[path] = full;
+  expect((await read()).links[0].amount).toBe(first.amount - 500);
+  transfer.amount++;
+  await expect(read()).rejects.toThrow();
+});
+
+test('reads public pages only and independently computes the order ID, charges and references', async () => {
+  const { client, get, load } = fixture();
+  const { directory, dealer, history } = await load();
+  expect(dealer.FCH.reserve).toBe(10100249999000);
+  expect(history.map(c => c.status)).toEqual([
+    'OBSERVED',
+    'OBSERVED',
+    'DONATION',
+  ]);
+  expect(history[2].charges).toBeUndefined();
+  const [credit] = await client.payment(directory, dealer, 'BCH', bch, history);
+  expect(credit.id).toBe([sid, 'BCH', bch, 1].join('|'));
+  expect(credit.charges).toMatchObject({
+    swap: 20000,
+    hall: 5000,
+    refund: 500,
+    payReference: payment.credits[0].payReference,
+  });
+  expect(get.mock.calls.map(([url]) => url)).toEqual([
+    '/dealers',
+    page(0),
+    page(1),
+    page(2),
+    paymentPath,
+  ]);
+});
+
+test('distinguishes pending credits from unknown payments and missing records', async () => {
+  const { client, replies, load } = fixture();
+  const { directory, dealer, history } = await load();
+  const credits = await client.payment(directory, dealer, 'FCH', fch, history);
+  expect(credits.map(c => c.status)).toEqual(['CONFIRMING', 'CONFIRMING']);
+  const empty = { ...payment, credits: [] };
+  replies['/payments/FCH/' + fch] = empty;
+  expect(await client.payment(directory, dealer, 'FCH', fch, history)).toEqual(
+    [],
+  );
+  replies[paymentPath] = empty;
+  await expect(
+    client.payment(directory, dealer, 'BCH', bch, history),
+  ).rejects.toThrow();
+});
+
+test('rejects a missing page and a disconnected hall without replacing a previous read', async () => {
+  const { replies, load } = fixture();
+  const previous = await load();
+  delete replies[page(1)];
+  await expect(load()).rejects.toThrow('offline');
+  delete replies['/dealers'];
+  await expect(load()).rejects.toThrow('offline');
+  expect(previous.history).toHaveLength(3);
+});
+
+test.each([
+  { snapshotId: demoHallId },
+  { dealerSid: demoHallId },
+  { after: 0 },
+  { ordersOnly: true },
+  { hasMore: false },
+  { nextAfter: 1 },
+  { entries: [] },
+  { total: 2 },
+  { status: { ...dealers.status, coverage: 'FORK' } },
+])('refuses inconsistent public history %p', async change => {
+  const { replies, load } = fixture();
+  replies[page(1)] = { ...history1, ...change };
+  await expect(load()).rejects.toThrow();
+});
+
+test.each([
+  { amount: Number.MAX_SAFE_INTEGER + 1 },
+  { amount: -1 },
+  { revision: demoHallId },
+  { id: 'wrong' },
+  { refundFee: 9 },
+  { eligibleHeight: 999 },
+  { kind: 'PAID' },
+])('rejects invalid event evidence %p', async change => {
+  const { replies, load } = fixture();
+  const row = history1.entries[0];
+  replies[page(1)] = {
+    ...history1,
+    entries: [{ ...row, event: { ...row.event, ...change } }],
+  };
+  await expect(load()).rejects.toThrow();
+});
+
+test('never upgrades a deposit to paid or trusts mismatched references', async () => {
+  const { client, replies, load } = fixture();
+  const { directory, dealer, history } = await load();
+  for (const change of [{ status: 'PAID' }, { payReference: demoHallId }]) {
+    replies[paymentPath] = {
+      ...payment,
+      credits: [{ ...payment.credits[0], ...change }],
+    };
+    await expect(
+      client.payment(directory, dealer, 'BCH', bch, history),
+    ).rejects.toThrow();
+  }
+});
+
+test('requires pinned hall, disabled trading, and valid dealer plus vault reserves', async () => {
+  const { client, replies, load } = fixture();
+  await expect(client.directory(sid)).rejects.toThrow();
+  replies['/dealers'] = {
+    ...dealers,
+    status: { ...dealers.status, tradingEnabled: true },
+  };
+  await expect(load()).rejects.toThrow();
+  const d = dealers.dealers[0];
+  replies['/dealers'] = {
+    ...dealers,
+    dealers: [{ ...d, fch: { ...d.fch, publicReserve: 0 } }],
+  };
+  await expect(load()).rejects.toThrow();
+});

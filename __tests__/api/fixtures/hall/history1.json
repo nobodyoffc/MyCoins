@@ -1,0 +1,77 @@
+{
+  "status": {
+    "coverage": "COMPLETE",
+    "tips": {
+      "fch": {
+        "height": 102,
+        "hash": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "bch": {
+        "height": 201,
+        "hash": "7777777777777777777777777777777777777777777777777777777777777777"
+      }
+    },
+    "checkedAt": 1797828805,
+    "tradingEnabled": false
+  },
+  "entries": [
+    {
+      "sequence": 2,
+      "round": 1,
+      "eligibleTime": 1180,
+      "event": {
+        "id": "2678bf082ba61d9c6a9923689ced793b8e6932a916653a395d5d75a831bb1931|FCH|eccc5e222a07971e246d3581b0b99cb8442085a14e06d85ee0e5f3641811fb60|0",
+        "sid": "2678bf082ba61d9c6a9923689ced793b8e6932a916653a395d5d75a831bb1931",
+        "network": "FCH",
+        "txid": "eccc5e222a07971e246d3581b0b99cb8442085a14e06d85ee0e5f3641811fb60",
+        "output": 0,
+        "amount": 100000000000,
+        "block": {
+          "height": 100,
+          "hash": "2222222222222222222222222222222222222222222222222222222222222222"
+        },
+        "included": 1000,
+        "position": 1,
+        "eligibleHeight": 101,
+        "kind": "PAYMENT",
+        "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "refundFee": 1000
+      }
+    }
+  ],
+  "rounds": [
+    {
+      "number": 1,
+      "previous": {
+        "fch": {
+          "height": 99,
+          "hash": "1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        "bch": {
+          "height": 199,
+          "hash": "5555555555555555555555555555555555555555555555555555555555555555"
+        }
+      },
+      "current": {
+        "fch": {
+          "height": 102,
+          "hash": "4444444444444444444444444444444444444444444444444444444444444444"
+        },
+        "bch": {
+          "height": 201,
+          "hash": "7777777777777777777777777777777777777777777777777777777777777777"
+        }
+      }
+    }
+  ],
+  "nextAfter": 2,
+  "hasMore": true,
+  "dealerSid": "2678bf082ba61d9c6a9923689ced793b8e6932a916653a395d5d75a831bb1931",
+  "after": 1,
+  "total": 3,
+  "ordersOnly": false,
+  "protocol": "SwapHall/observation/1",
+  "hallId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "mode": "CAPTURE",
+  "snapshotId": "c78a96f9fef7df3e11639926d0c77dd8924df752e8a6e09b53cf4c1e1fc95049"
+}

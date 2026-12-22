@@ -1,0 +1,49 @@
+{
+  "credits": [
+    {
+      "event": {
+        "id": "2678bf082ba61d9c6a9923689ced793b8e6932a916653a395d5d75a831bb1931|BCH|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|1",
+        "sid": "2678bf082ba61d9c6a9923689ced793b8e6932a916653a395d5d75a831bb1931",
+        "network": "BCH",
+        "txid": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "output": 1,
+        "amount": 10000000,
+        "block": {
+          "height": 200,
+          "hash": "6666666666666666666666666666666666666666666666666666666666666666"
+        },
+        "included": 1010,
+        "position": 2,
+        "eligibleHeight": 201,
+        "kind": "PAYMENT",
+        "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "refundFee": 500
+      },
+      "status": "OBSERVED",
+      "sequence": 1,
+      "round": 1,
+      "payReference": "cdc49cb9332c3245005e02a0c8c79d99866db670c2ae085e5bd33415d7ef5fac",
+      "holdReference": "09d611fa0d7d056de8a0830bc325952fa70127b2513be279f2cf6e1456363791",
+      "refundReference": "61ec42593a1f898076ec7142ff9bd19c2cd699fcbc1b423a5ca0b2536c44709b"
+    }
+  ],
+  "status": {
+    "coverage": "COMPLETE",
+    "tips": {
+      "fch": {
+        "height": 102,
+        "hash": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "bch": {
+        "height": 201,
+        "hash": "7777777777777777777777777777777777777777777777777777777777777777"
+      }
+    },
+    "checkedAt": 1797828805,
+    "tradingEnabled": false
+  },
+  "protocol": "SwapHall/observation/1",
+  "hallId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "mode": "CAPTURE",
+  "snapshotId": "c78a96f9fef7df3e11639926d0c77dd8924df752e8a6e09b53cf4c1e1fc95049"
+}

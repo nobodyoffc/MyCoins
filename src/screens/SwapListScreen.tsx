@@ -133,6 +133,14 @@ export function SwapListScreen({navigation, route}: any) {
     <View style={styles.container}>
       <Text style={[styles.title, {paddingTop: insets.top + spacing.lg}]}>{t('swapList.title')}</Text>
       <Text style={styles.subtitle}>{t('swapList.subtitle')}</Text>
+      {__DEV__ && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          style={styles.hallLink}
+          onPress={() => navigation.navigate('SwapHall')}>
+          <Text style={styles.hallLabel}>{t('swapHall.title')}  ›</Text>
+        </TouchableOpacity>
+      )}
 
       {loading && services.length === 0 ? (
         <ActivityIndicator size="large" color={colors.primary} style={styles.loader} />
@@ -215,6 +223,18 @@ export function SwapListScreen({navigation, route}: any) {
 }
 
 const styles = StyleSheet.create({
+  hallLink: {
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.md,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+  },
+  hallLabel: {
+    color: colors.primaryDark,
+    fontWeight: '600',
+  },
   container: {
     flex: 1,
     backgroundColor: colors.background,

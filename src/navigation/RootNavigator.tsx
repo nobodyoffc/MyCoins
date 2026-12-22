@@ -24,6 +24,7 @@ import {ReceiveScreen} from '../screens/ReceiveScreen';
 import {TxDetailScreen} from '../screens/TxDetailScreen';
 import {SettingsScreen} from '../screens/SettingsScreen';
 import {SwapListScreen} from '../screens/SwapListScreen';
+import {SwapHallScreen} from '../screens/SwapHallScreen';
 import {SwapDetailScreen} from '../screens/SwapDetailScreen';
 import {SwapOrderScreen} from '../screens/SwapOrderScreen';
 import {SwapTracker} from '../components/SwapTracker';
@@ -113,6 +114,13 @@ function SwapNavigator() {
         component={SwapListScreen}
         options={{headerShown: false}}
       />
+      {__DEV__ && (
+        <SwapStack.Screen
+          name="SwapHall"
+          component={SwapHallScreen}
+          options={{title: t('swapHall.title')}}
+        />
+      )}
       <SwapStack.Screen
         name="SwapDetail"
         component={SwapDetailScreen}

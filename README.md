@@ -2,6 +2,16 @@ This is a new [**React Native**](https://reactnative.dev) project, bootstrapped 
 
 # Getting Started
 
+### SwapHall read-only preview
+
+In a development build, open Swap → SwapHall. This separate screen reads a local observation server at `127.0.0.1:8787` on demand. For Android over USB run `adb reverse tcp:8787 tcp:8787` and later `adb reverse --remove tcp:8787`. Start SwapHall with `--serve` for its fictional examples or `--serve-observations` for a completed historical scan. Match the expected hall ID to hall.json. Select a dealer and tap an entry, or enter an FCH/BCH transaction ID to include confirming credits. No dealer token or wallet data is required. Existing swap orders and sends remain separate.
+
+The screen reads public GET endpoints only. It rejects incomplete or mixed snapshots, unsafe integers and histories over 500 eligible entries. The scan time can be old. A deposit or matching reference is insufficient to establish control of the payout address, a completed swap or a refund. Rates and reserves come from this observation run. They are unsuitable for trading.
+
+Run `npm test -- --runInBand __tests__/api/swap-hall.test.ts` to replay the fictional server responses.
+
+Open a payment and choose **Check independent evidence** to read a matching SwapHall `--audit` process over a second debug-only port. Forward `adb reverse tcp:8788 tcp:8788` for this test, then remove it with `adb reverse --remove tcp:8788`. This is a separate archive comparison. The wallet checks the report against the payment, scan tips, revision, fees and transfer links. It does not run a full node or validate the archive's signatures locally. A verified input key alone cannot establish settlement. No production order state is changed.
+
 > **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
 
 ## Step 1: Start Metro
