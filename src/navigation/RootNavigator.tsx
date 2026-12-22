@@ -24,7 +24,6 @@ import {ReceiveScreen} from '../screens/ReceiveScreen';
 import {TxDetailScreen} from '../screens/TxDetailScreen';
 import {SettingsScreen} from '../screens/SettingsScreen';
 import {SwapListScreen} from '../screens/SwapListScreen';
-import {SwapHallScreen} from '../screens/SwapHallScreen';
 import {SwapDetailScreen} from '../screens/SwapDetailScreen';
 import {SwapOrderScreen} from '../screens/SwapOrderScreen';
 import {SwapTracker} from '../components/SwapTracker';
@@ -33,6 +32,10 @@ import {BackHandler} from 'react-native';
 import {colors} from '../utils/theme';
 import {CoinsIcon, SwapIcon, SettingsIcon, BackIcon} from '../components/TabIcons';
 import {useT} from '../i18n';
+
+// Development only. Release bundles already omitted the SwapHall reader through Metro's
+// default inlineRequires; this keeps it out even if that default changes.
+const SwapHallScreen = __DEV__ ? require('../screens/SwapHallScreen').SwapHallScreen : null;
 
 const AuthStack = createNativeStackNavigator();
 const WalletStack = createNativeStackNavigator();
@@ -114,7 +117,7 @@ function SwapNavigator() {
         component={SwapListScreen}
         options={{headerShown: false}}
       />
-      {__DEV__ && (
+      {__DEV__ && SwapHallScreen && (
         <SwapStack.Screen
           name="SwapHall"
           component={SwapHallScreen}

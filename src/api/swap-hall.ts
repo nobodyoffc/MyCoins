@@ -245,7 +245,12 @@ export type Audit = {
   links: { action: string; network: Network; txid: string; amount: number }[];
 };
 
-async function localGet(path: string): Promise<unknown> {
+const MAX_BODY = 1048576;
+
+// React Native follows redirects natively and reports the final URL, so any difference
+// means the request left the expected endpoint. SwapHall always sends Content-Length, and
+// the native clients stop reading at that length, so requiring it bounds the body.
+export async function localGet(path: string): Promise<unknown> {
   check(__DEV__);
   const port = path.startsWith('/audit/') ? 8788 : 8787;
   const url = 'http://127.0.0.1:' + port + path;
@@ -258,10 +263,11 @@ async function localGet(path: string): Promise<unknown> {
       signal: controller.signal,
       headers: { Accept: 'application/json', 'Cache-Control': 'no-store' },
     });
-    check(response.status === 200 && (!response.url || response.url === url));
-    check(Number(response.headers.get('content-length')) <= 1048576);
+    check(response.status === 200 && response.url === url);
+    const length = response.headers.get('content-length');
+    check(length !== null && /^[0-9]{1,7}$/.test(length) && Number(length) <= MAX_BODY);
     const text = await response.text();
-    check(text.length <= 1048576);
+    check(text.length <= MAX_BODY);
     return JSON.parse(text);
   } finally {
     clearTimeout(timer);

@@ -1,4 +1,4 @@
-import { demoHallId, SwapHallReader } from '../../src/api/swap-hall';
+import { demoHallId, localGet, SwapHallReader } from '../../src/api/swap-hall';
 import dealers from './fixtures/hall/dealers.json';
 import history0 from './fixtures/hall/history0.json';
 import history1 from './fixtures/hall/history1.json';
@@ -220,4 +220,40 @@ test('requires pinned hall, disabled trading, and valid dealer plus vault reserv
     dealers: [{ ...d, fch: { ...d.fch, publicReserve: 0 } }],
   };
   await expect(load()).rejects.toThrow();
+});
+
+describe('localGet', () => {
+  const url = 'http://127.0.0.1:8787/dealers';
+  const realFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = realFetch;
+  });
+  function reply(overrides: { url?: string; length?: string | null; status?: number; body?: string }) {
+    const body = overrides.body ?? '{"ok":true}';
+    const length = 'length' in overrides ? overrides.length : String(body.length);
+    global.fetch = jest.fn(async () => ({
+      status: overrides.status ?? 200,
+      url: overrides.url ?? url,
+      headers: { get: (name: string) => (name === 'content-length' ? length : null) },
+      text: async () => body,
+    })) as unknown as typeof fetch;
+  }
+
+  it('reads a bounded reply from the exact loopback URL', async () => {
+    reply({});
+    await expect(localGet('/dealers')).resolves.toEqual({ ok: true });
+    expect(global.fetch).toHaveBeenCalledWith(url, expect.objectContaining({ method: 'GET', credentials: 'omit' }));
+  });
+
+  it.each([
+    ['a redirect elsewhere', { url: 'http://127.0.0.1:9999/dealers' }],
+    ['an unreported final URL', { url: '' }],
+    ['a missing Content-Length', { length: null }],
+    ['an oversized Content-Length', { length: '1048577' }],
+    ['a malformed Content-Length', { length: '1e3' }],
+    ['a failed status', { status: 500 }],
+  ])('rejects %s', async (_name, overrides) => {
+    reply(overrides);
+    await expect(localGet('/dealers')).rejects.toThrow();
+  });
 });
