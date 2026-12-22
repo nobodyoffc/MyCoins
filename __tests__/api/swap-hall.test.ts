@@ -224,14 +224,14 @@ test('requires pinned hall, disabled trading, and valid dealer plus vault reserv
 
 describe('localGet', () => {
   const url = 'http://127.0.0.1:8787/dealers';
-  const realFetch = global.fetch;
+  const realFetch = globalThis.fetch;
   afterEach(() => {
-    global.fetch = realFetch;
+    globalThis.fetch = realFetch;
   });
   function reply(overrides: { url?: string; length?: string | null; status?: number; body?: string }) {
     const body = overrides.body ?? '{"ok":true}';
     const length = 'length' in overrides ? overrides.length : String(body.length);
-    global.fetch = jest.fn(async () => ({
+    globalThis.fetch = jest.fn(async () => ({
       status: overrides.status ?? 200,
       url: overrides.url ?? url,
       headers: { get: (name: string) => (name === 'content-length' ? length : null) },
@@ -242,7 +242,7 @@ describe('localGet', () => {
   it('reads a bounded reply from the exact loopback URL', async () => {
     reply({});
     await expect(localGet('/dealers')).resolves.toEqual({ ok: true });
-    expect(global.fetch).toHaveBeenCalledWith(url, expect.objectContaining({ method: 'GET', credentials: 'omit' }));
+    expect(globalThis.fetch).toHaveBeenCalledWith(url, expect.objectContaining({ method: 'GET', credentials: 'omit' }));
   });
 
   it.each([
