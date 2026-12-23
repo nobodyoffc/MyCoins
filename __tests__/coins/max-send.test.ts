@@ -6,6 +6,7 @@ import {amountFromRaw, maxUtxoSend, MAX_SEND_INPUTS} from '../../src/coins/send-
 import {buildSafeRequest, parseTx} from '../../src/coins/offline-sign';
 import {buildBtcTransaction} from '../../src/coins/btc/tx-builder';
 import {buildBchTransaction} from '../../src/coins/bch/tx-builder';
+import {buildFchTransaction} from '../../src/coins/fch/tx-builder';
 import {addressToScript} from '../../src/coins/address-script';
 import {CoinType} from '../../src/coins/types';
 import {bytesToHex, hexToBytes} from '../../src/crypto/encoding';
@@ -122,6 +123,31 @@ describe('maxUtxoSend', () => {
     expect(max.utxos.length).toBe(1);
     expect(max.listedTotal).toBe(100000);
     expect(max.amountSats).toBe(100000 - (148 + 78));
+  });
+
+  test('exactly 546 is sent, and kept as change; 545 is dust', () => {
+    const from = 'bitcoincash:qr78y59zz80dm3cwuk388r097pupwdguauvqmahfks';
+    const to = 'bitcoincash:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a';
+    const coin = (value: number) => [{txid: txid(9), vout: 0, value}];
+    expect(maxUtxoSend(CoinType.BCH, coin(226 + 546), 1, false).amountSats).toBe(546);
+    expect(() => maxUtxoSend(CoinType.BCH, coin(226 + 545), 1, false)).toThrow();
+    const outputs = (build: typeof buildBchTransaction, value: number, pay: string, change: string) =>
+      parseTx(hexToBytes(build({
+        utxos: coin(value), recipients: [{address: pay, value: 10000}], changeAddress: change, feeRate: 1, privateKey: KEY,
+      }).rawHex)).outputs.map(o => o.value);
+    // One input, two outputs: 148 + 2 x 34 + 10 on BCH and FCH.
+    expect(outputs(buildBchTransaction, 10000 + 226 + 546, to, from)).toEqual([10000, 546]);
+    expect(outputs(buildBchTransaction, 10000 + 226 + 545, to, from)).toEqual([10000]);
+    const fch = 'FEk41Kqjar45fLDriztUDTUkdki7mmcjWK';
+    expect(outputs(buildFchTransaction, 10000 + 226 + 546, fch, fch)).toEqual([10000, 546]);
+    expect(outputs(buildFchTransaction, 10000 + 226 + 545, fch, fch)).toEqual([10000]);
+    // A bc1q… input is 68 vB.
+    const btc = (value: number) => parseTx(hexToBytes(buildBtcTransaction({
+      utxos: [{...coin(value)[0], scriptPubKey: script(SEGWIT)}],
+      recipients: [{address: TO_BTC, value: 10000}], changeAddress: SEGWIT, feeRate: 1, privateKey: KEY,
+    }).rawHex)).outputs.map(o => o.value);
+    expect(btc(10000 + 146 + 546)).toEqual([10000, 546]);
+    expect(btc(10000 + 146 + 545)).toEqual([10000]);
   });
 
   test('nothing worth sending throws', () => {
