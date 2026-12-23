@@ -161,7 +161,7 @@ function parseDealer(value: unknown, hallId: string): Dealer {
   };
 }
 
-function marker(id: string, action: 'pay' | 'hold' | 'refund'): string {
+export function marker(id: string, action: 'pay' | 'hold' | 'refund'): string {
   // This version's order IDs and reference domains are strictly ASCII.
   const bytes = Uint8Array.from(
     ('MySwap/1|' + id + '|' + action).split('').map(c => c.charCodeAt(0)),

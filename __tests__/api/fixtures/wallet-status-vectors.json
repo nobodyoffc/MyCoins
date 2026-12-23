@@ -1,0 +1,75 @@
+{
+  "description": "Fictional MySwap/1 references. Pay and refund are mutually exclusive. Hold moves funds to Recovery. Direct and Recovery refunds use the same refund digest. No actual chain transactions.",
+  "vectors": [
+    {
+      "dealerSid": "2678bf082ba61d9c6a9923689ced793b8e6932a916653a395d5d75a831bb1931",
+      "asset": "FCH",
+      "txid": "eccc5e222a07971e246d3581b0b99cb8442085a14e06d85ee0e5f3641811fb60",
+      "selector": "0",
+      "otherAsset": "BCH",
+      "pay": "c55c72ee1b5f9658a043623b577e149e2b69e4ebc5551e41b6b8cd0fab3d6ed1",
+      "refund": "8169f5f2e677241aa88328c95a5dd108f7969fff0d70caf9900ef15b48c42dc9",
+      "hold": "b3f0f42ebf9ad5e97ffcc5565bca2642870df3bff191f0b2c58ad4bbba40ea21"
+    },
+    {
+      "dealerSid": "e8ccc104d8d66a2349e9b8f72a8f70ff8a4e7eb1a48ed97cd098854d7c760174",
+      "asset": "BCH",
+      "txid": "f9d11afa97dbf31df2fd7456580ab61eb3f2b04fe3c9f933a00ab6a2bbd22bfe",
+      "selector": "1",
+      "otherAsset": "BTC",
+      "pay": "67c71df0a189538dfca54a5f3bbbbebded50c0c34767c677d69042d4f1eb257b",
+      "refund": "1f124d5cca92aa6c4fd4c0557d50897cf8c6e2abe5ce99356dbda4e4bf3d8ff7",
+      "hold": "4018d1c4487c8fa007730444990629420a78cf8492855663bad49dfa59f7e129"
+    },
+    {
+      "dealerSid": "d94f5bc6339ac6f41f78ccf6517cceefbd17a9b2d4c866678759c7bf2f116b9b",
+      "asset": "BTC",
+      "txid": "876f42c038dc553a5add297778eed747fb3f2b997c2f506ba438fb8d210b5ddf",
+      "selector": "17",
+      "otherAsset": "DOGE",
+      "pay": "d5296566e0d5f880bfaeb981b3b265e0cf81e50a4afcde7bd5706df98d535dad",
+      "refund": "05be257eb837a54de6adf28e492c9699c96c650772a37f03c97953d3039ed02f",
+      "hold": "bbc1664caa43d23ab87e9f8de76d119efb5702b085ff1b6baccc2048303156e8"
+    },
+    {
+      "dealerSid": "ca1dec5ba1d33ffaaab18e0565d2a5e1fa70bb8709b95e0fb44168a372891c02",
+      "asset": "DOGE",
+      "txid": "6118be5e698aebd308ceba30ef8a3c98ef91963c75dfd7c68235eae0fa0057d1",
+      "selector": "2",
+      "otherAsset": "ETH",
+      "pay": "5897c34a982f2d7e32a7c19bd59df26ab54965d4dd2580cd9e300ecb4760f646",
+      "refund": "5ce4eae493067598490cfe3295571f0af007f30767fa8ff5f06fb2eac990b858",
+      "hold": "b8fed27ef1f984bbdd934e4b453c72bf31bab4ec569573a51bb1f9631a390c5e"
+    },
+    {
+      "dealerSid": "7bde4b2c945d5c72acc1118eea6f2d10969d6293397057ab58f277e37d90b98b",
+      "asset": "ETH",
+      "txid": "d780cb2b028a181c35a58442152d952f9000c5fbed2464a34f653e8e19bfddcf",
+      "selector": "-",
+      "otherAsset": "USDT",
+      "pay": "7b229b51e2ff983aa9665f6be81f51d067f4e64cb4ffebd4d59e657e7994f849",
+      "refund": "091ad17da3b6fef832cf55f1ee8b446217cfe400ff886512c777a7fe43d8b2f8",
+      "hold": "9f2884e5d02ffb893ba9bf6f3c1b7d34d4e3833fce0deb25bdc22040d02f5d2b"
+    },
+    {
+      "dealerSid": "ee79c942932df10f48e78162953dda9e031143e4e3b133955f591f3ed9fd172e",
+      "asset": "USDT",
+      "txid": "da106c9ebfae3a99db8c076d622557ed224016ae113686cafa92230d19904ed1",
+      "selector": "-",
+      "otherAsset": "USDC",
+      "pay": "8dd69302e77a1e4bd4bc389e870c207be1c15a9bf46b151fe01804e213c12515",
+      "refund": "cd5e36540d17ba8fd3e237a96333051954f7e4fadc447d4ab99839658d69c719",
+      "hold": "feba7d18834333624bea66e9e00e003ce2fe2ccfdad8fa90e27f33a779aecf52"
+    },
+    {
+      "dealerSid": "d9022ea838ee08e793a197d931f0e6efc18bda0edceb358b0fdf03c1659ad535",
+      "asset": "USDC",
+      "txid": "8e8cdffee994bc53557837ed934ccb7187013ce45c541ff2113c51642aca63a3",
+      "selector": "-",
+      "otherAsset": "FCH",
+      "pay": "7ac00e345353954152acf78740295e0e5eea59e6936ffa03a36bd47e37f9b98e",
+      "refund": "1ef547888e0890142412eb275011f53414900fe529fe7f23a60c38d20a895c54",
+      "hold": "082e4b8253e47d694efaa8f9b39e030b715f122599bd4c659eef18bdc3d7b2bb"
+    }
+  ]
+}
