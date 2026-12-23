@@ -16,6 +16,9 @@ import {
   demoHallId,
   Directory,
   Network,
+  baseUnits,
+  preview,
+  Preview,
   SwapHallReader,
 } from '../api/swap-hall';
 import { useT } from '../i18n';
@@ -27,6 +30,81 @@ function units(amount: number, network: Network) {
   const digits = String(amount).padStart(9, '0');
   const fraction = digits.slice(-8).replace(/0+$/, '');
   return digits.slice(0, -8) + (fraction ? '.' + fraction : '') + ' ' + network;
+}
+
+function PaymentCheck({
+  dealer,
+  network,
+}: {
+  dealer: Dealer;
+  network: Network;
+}) {
+  const t = useT();
+  const [amount, setAmount] = useState('');
+  const [result, setResult] = useState<Preview | 'BAD'>();
+  const out: Network = network === 'FCH' ? 'BCH' : 'FCH';
+  function check() {
+    const value = baseUnits(amount);
+    setResult(value === undefined ? 'BAD' : preview(dealer, network, value));
+  }
+  let message: string | undefined;
+  let warn = true;
+  if (result === 'BAD') {
+    message = t('swapHall.badAmount');
+  } else if (result?.outcome === 'DUST') {
+    message = t('swapHall.DUST');
+  } else if (result?.outcome === 'REFUND') {
+    message = t('swapHall.' + result.reason, {
+      min: units(dealer[network].minInput, network),
+      refund: units(result.refund, network),
+      limit: units(result.limit ?? 0, out),
+    });
+  } else if (result?.outcome === 'SWAP') {
+    message = t('swapHall.SWAP', {
+      net: units(result.net, out),
+      fee: units(dealer[out].payoutFee, out),
+    });
+    if (result.nearLimit) {
+      message +=
+        ' ' +
+        t('swapHall.nearLimit', {
+          limit: units(result.limit, out),
+          refund: units(
+            baseUnits(amount)! - dealer[network].refundFee,
+            network,
+          ),
+        });
+    } else {
+      warn = false;
+    }
+  }
+  return (
+    <>
+      <Text style={styles.label}>{t('swapHall.check')}</Text>
+      <TextInput
+        style={styles.input}
+        value={amount}
+        keyboardType="decimal-pad"
+        placeholder={t('swapHall.amount', { network })}
+        accessibilityLabel={t('swapHall.amount', { network })}
+        placeholderTextColor={colors.textSecondary}
+        onChangeText={value => {
+          setAmount(value);
+          setResult(undefined);
+        }}
+      />
+      <TouchableOpacity
+        accessibilityRole="button"
+        style={styles.button}
+        onPress={check}
+      >
+        <Text style={styles.action}>{t('swapHall.checkAmount')}</Text>
+      </TouchableOpacity>
+      {message && (
+        <Text style={warn ? styles.warning : styles.body}>{message}</Text>
+      )}
+    </>
+  );
 }
 
 function Payment({
@@ -307,6 +385,11 @@ export function SwapHallScreen() {
                     </TouchableOpacity>
                   ))}
                 </View>
+                <PaymentCheck
+                  key={selected.dealer.sid + network}
+                  dealer={selected.dealer}
+                  network={network}
+                />
                 <TextInput
                   style={styles.input}
                   value={txid}

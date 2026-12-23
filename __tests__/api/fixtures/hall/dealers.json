@@ -16,7 +16,10 @@
           "openingVault": 9000000000000,
           "openingRecovery": 0,
           "confirmations": 2,
-          "refundFee": 1000
+          "refundFee": 1000,
+          "minInput": 5000,
+          "payoutFee": 262,
+          "exposureBps": 2000
         },
         "bch": {
           "dealer": "demo-bch-dealer",
@@ -26,7 +29,10 @@
           "openingVault": 800000000,
           "openingRecovery": 0,
           "confirmations": 2,
-          "refundFee": 500
+          "refundFee": 500,
+          "minInput": 2500,
+          "payoutFee": 262,
+          "exposureBps": 2000
         }
       },
       "fch": {

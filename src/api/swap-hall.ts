@@ -7,7 +7,14 @@ export type Network = 'FCH' | 'BCH';
 type Kind = 'PAYMENT' | 'INTERNAL' | 'DONATION' | 'REVIEW';
 type Head = { height: number; hash: string };
 type Tips = Record<Network, Head>;
-type Side = { reserve: number; confirmations: number; refundFee: number };
+type Side = {
+  reserve: number;
+  confirmations: number;
+  refundFee: number;
+  minInput: number;
+  payoutFee: number;
+  exposureBps: number;
+};
 export type Dealer = {
   sid: string;
   dealerFid: string;
@@ -128,10 +135,96 @@ function side(balance: unknown, service: unknown): Side {
   const terms = object(service);
   const reserve = uint(b.publicReserve);
   check(reserve === uint(b.dealer) + uint(b.vault));
+  const refundFee = uint(terms.refundFee);
+  const exposureBps = uint(terms.exposureBps, 1);
+  const minInput = uint(terms.minInput);
+  // Published terms keep every swappable payment refundable (FBSP1 dust cutoff).
+  check(exposureBps <= 10000 && minInput >= refundFee + RELAY_MINIMUM);
   return {
     reserve,
     confirmations: uint(terms.confirmations, 1),
-    refundFee: uint(terms.refundFee),
+    refundFee,
+    minInput,
+    payoutFee: uint(terms.payoutFee),
+    exposureBps,
+  };
+}
+
+/** Base units from a decimal coin amount with at most 8 places, or undefined. */
+export function baseUnits(text: string): number | undefined {
+  const m = /^(\d{1,10})(?:\.(\d{1,8}))?$/.exec(text.trim());
+  if (!m) {
+    return undefined;
+  }
+  const value =
+    Number(m[1]) * 100_000_000 + Number((m[2] ?? '').padEnd(8, '0'));
+  return Number.isSafeInteger(value) && value > 0 ? value : undefined;
+}
+
+/** The smallest output relayed on FCH and BCH. */
+export const RELAY_MINIMUM = 546;
+
+export type Preview =
+  | { outcome: 'DUST' }
+  | {
+      outcome: 'REFUND';
+      reason: 'BELOW_MINIMUM' | 'NET_TOO_SMALL' | 'ABOVE_LIMIT';
+      refund: number;
+      limit?: number;
+    }
+  | {
+      outcome: 'SWAP';
+      gross: number;
+      net: number;
+      limit: number;
+      nearLimit: boolean;
+    };
+
+const floorBps = (amount: bigint, bps: number) =>
+  (amount * BigInt(bps)) / 10000n;
+
+/**
+ * What the dealer's published rules would do with a payment of `amount` base units on `input`,
+ * priced against the listed reserves. The reserves the hall lists can be minutes old and every
+ * earlier order moves the price, so a SWAP is an estimate; DUST and BELOW_MINIMUM are certain.
+ * A payment near the exposure limit may also wait for capacity or be refunded.
+ */
+export function preview(
+  dealer: Dealer,
+  input: Network,
+  amount: number,
+): Preview {
+  check(Number.isSafeInteger(amount) && amount > 0);
+  const from = dealer[input];
+  const to = dealer[input === 'FCH' ? 'BCH' : 'FCH'];
+  if (amount - from.refundFee < RELAY_MINIMUM) {
+    return { outcome: 'DUST' };
+  }
+  const refund = amount - from.refundFee;
+  if (amount < from.minInput) {
+    return { outcome: 'REFUND', reason: 'BELOW_MINIMUM', refund };
+  }
+  const a = BigInt(amount);
+  const effective =
+    a - floorBps(a, dealer.swapBps) - floorBps(a, dealer.hallBps);
+  const x = BigInt(from.reserve);
+  const y = BigInt(to.reserve);
+  const gross = x + effective === 0n ? 0n : (y * effective) / (x + effective);
+  const net = gross - BigInt(to.payoutFee);
+  const limit = Number(floorBps(y, to.exposureBps));
+  if (net <= 0n) {
+    return { outcome: 'REFUND', reason: 'NET_TOO_SMALL', refund };
+  }
+  if (gross > BigInt(limit)) {
+    return { outcome: 'REFUND', reason: 'ABOVE_LIMIT', refund, limit };
+  }
+  return {
+    outcome: 'SWAP',
+    gross: Number(gross),
+    net: Number(net),
+    limit,
+    // Within 10% of the limit, a slightly older reserve or another order can change the result.
+    nearLimit: gross * 10n > BigInt(limit) * 9n,
   };
 }
 
@@ -265,7 +358,11 @@ export async function localGet(path: string): Promise<unknown> {
     });
     check(response.status === 200 && response.url === url);
     const length = response.headers.get('content-length');
-    check(length !== null && /^[0-9]{1,7}$/.test(length) && Number(length) <= MAX_BODY);
+    check(
+      length !== null &&
+        /^[0-9]{1,7}$/.test(length) &&
+        Number(length) <= MAX_BODY,
+    );
     const text = await response.text();
     check(text.length <= MAX_BODY);
     return JSON.parse(text);

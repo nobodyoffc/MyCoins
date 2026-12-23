@@ -1,4 +1,11 @@
-import { demoHallId, localGet, SwapHallReader } from '../../src/api/swap-hall';
+import {
+  baseUnits,
+  demoHallId,
+  localGet,
+  preview,
+  SwapHallReader,
+  type Dealer,
+} from '../../src/api/swap-hall';
 import dealers from './fixtures/hall/dealers.json';
 import history0 from './fixtures/hall/history0.json';
 import history1 from './fixtures/hall/history1.json';
@@ -228,13 +235,21 @@ describe('localGet', () => {
   afterEach(() => {
     globalThis.fetch = realFetch;
   });
-  function reply(overrides: { url?: string; length?: string | null; status?: number; body?: string }) {
+  function reply(overrides: {
+    url?: string;
+    length?: string | null;
+    status?: number;
+    body?: string;
+  }) {
     const body = overrides.body ?? '{"ok":true}';
-    const length = 'length' in overrides ? overrides.length : String(body.length);
+    const length =
+      'length' in overrides ? overrides.length : String(body.length);
     globalThis.fetch = jest.fn(async () => ({
       status: overrides.status ?? 200,
       url: overrides.url ?? url,
-      headers: { get: (name: string) => (name === 'content-length' ? length : null) },
+      headers: {
+        get: (name: string) => (name === 'content-length' ? length : null),
+      },
       text: async () => body,
     })) as unknown as typeof fetch;
   }
@@ -242,7 +257,10 @@ describe('localGet', () => {
   it('reads a bounded reply from the exact loopback URL', async () => {
     reply({});
     await expect(localGet('/dealers')).resolves.toEqual({ ok: true });
-    expect(globalThis.fetch).toHaveBeenCalledWith(url, expect.objectContaining({ method: 'GET', credentials: 'omit' }));
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      url,
+      expect.objectContaining({ method: 'GET', credentials: 'omit' }),
+    );
   });
 
   it.each([
@@ -256,4 +274,128 @@ describe('localGet', () => {
     reply(overrides);
     await expect(localGet('/dealers')).rejects.toThrow();
   });
+});
+
+test('reads the published asset limits', async () => {
+  const { load } = fixture();
+  const { dealer } = await load();
+  expect(dealer.FCH).toMatchObject({
+    minInput: 5000,
+    payoutFee: 262,
+    exposureBps: 2000,
+  });
+  expect(dealer.BCH).toMatchObject({
+    minInput: 2500,
+    payoutFee: 262,
+    exposureBps: 2000,
+  });
+});
+
+test.each([
+  { minInput: 1545 },
+  { exposureBps: 0 },
+  { exposureBps: 10001 },
+  { payoutFee: -1 },
+  { minInput: undefined },
+])('refuses published limits %p', async change => {
+  const { replies, load } = fixture();
+  const listing = dealers.dealers[0];
+  replies['/dealers'] = {
+    ...dealers,
+    dealers: [
+      {
+        ...listing,
+        service: {
+          ...listing.service,
+          fch: { ...listing.service.fch, ...change },
+        },
+      },
+    ],
+  };
+  await expect(load()).rejects.toThrow();
+});
+
+describe('payment preview', () => {
+  const U = 100_000_000;
+  // The README's opening pool: 100,000 FCH and 10 BCH, 20 + 5 bps, the published trial limits.
+  const side = (reserve: number, refundFee: number, minInput: number) => ({
+    reserve,
+    confirmations: 2,
+    refundFee,
+    minInput,
+    payoutFee: 262,
+    exposureBps: 2000,
+  });
+  const dealer = {
+    swapBps: 20,
+    hallBps: 5,
+    FCH: side(100_000 * U, 1000, 5000),
+    BCH: side(10 * U, 500, 2500),
+  } as Dealer;
+
+  test('matches the dealer engine to the unit', () => {
+    // The README walkthrough: gross 0.09876482 BCH, delivered 0.09876220 BCH.
+    expect(preview(dealer, 'FCH', 1000 * U)).toEqual({
+      outcome: 'SWAP',
+      gross: 9_876_482,
+      net: 9_876_220,
+      limit: 2 * U,
+      nearLimit: false,
+    });
+  });
+
+  test('keeps dust and refunds below the minimum, at the published cutoff', () => {
+    expect(preview(dealer, 'FCH', 1545)).toEqual({ outcome: 'DUST' });
+    expect(preview(dealer, 'FCH', 1546)).toEqual({
+      outcome: 'REFUND',
+      reason: 'BELOW_MINIMUM',
+      refund: 546,
+    });
+    expect(preview(dealer, 'BCH', 1045)).toEqual({ outcome: 'DUST' });
+    expect(preview(dealer, 'BCH', 2499)).toMatchObject({
+      reason: 'BELOW_MINIMUM',
+      refund: 1999,
+    });
+    // Above the minimum but too small to cover the payout fee.
+    expect(preview(dealer, 'FCH', 5000)).toEqual({
+      outcome: 'REFUND',
+      reason: 'NET_TOO_SMALL',
+      refund: 4000,
+    });
+  });
+
+  test('warns near the exposure limit and refunds above it', () => {
+    const near = preview(dealer, 'FCH', 23_100 * U);
+    expect(near).toMatchObject({ outcome: 'SWAP', nearLimit: true });
+    expect(preview(dealer, 'FCH', 30_000 * U)).toEqual({
+      outcome: 'REFUND',
+      reason: 'ABOVE_LIMIT',
+      refund: 30_000 * U - 1000,
+      limit: 2 * U,
+    });
+    expect(preview(dealer, 'BCH', 3 * U)).toMatchObject({
+      reason: 'ABOVE_LIMIT',
+      limit: 20_000 * U,
+    });
+    expect(() => preview(dealer, 'FCH', 0)).toThrow();
+    expect(() => preview(dealer, 'FCH', 1.5)).toThrow();
+  });
+});
+
+test('reads coin amounts exactly', () => {
+  expect(baseUnits('1000')).toBe(100_000_000_000);
+  expect(baseUnits('0.00001546')).toBe(1546);
+  expect(baseUnits(' 0.5 ')).toBe(50_000_000);
+  for (const bad of [
+    '',
+    '0',
+    '1.123456789',
+    '-1',
+    '1e3',
+    '1,5',
+    '.5',
+    '99999999999',
+  ]) {
+    expect(baseUnits(bad)).toBeUndefined();
+  }
 });
