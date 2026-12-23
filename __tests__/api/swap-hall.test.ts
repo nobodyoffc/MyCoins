@@ -281,12 +281,12 @@ test('reads the published asset limits', async () => {
   const { dealer } = await load();
   expect(dealer.FCH).toMatchObject({
     minInput: 5000,
-    payoutFee: 262,
+    payoutFee: 294,
     exposureBps: 2000,
   });
   expect(dealer.BCH).toMatchObject({
     minInput: 2500,
-    payoutFee: 262,
+    payoutFee: 294,
     exposureBps: 2000,
   });
 });
@@ -323,7 +323,7 @@ describe('payment preview', () => {
     confirmations: 2,
     refundFee,
     minInput,
-    payoutFee: 262,
+    payoutFee: 294,
     exposureBps: 2000,
   });
   const dealer = {
@@ -334,11 +334,11 @@ describe('payment preview', () => {
   } as Dealer;
 
   test('matches the dealer engine to the unit', () => {
-    // The README walkthrough: gross 0.09876482 BCH, delivered 0.09876220 BCH.
+    // The README walkthrough: gross 0.09876482 BCH, delivered 0.09876188 BCH.
     expect(preview(dealer, 'FCH', 1000 * U)).toEqual({
       outcome: 'SWAP',
       gross: 9_876_482,
-      net: 9_876_220,
+      net: 9_876_188,
       limit: 2 * U,
       nearLimit: false,
     });
