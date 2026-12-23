@@ -10,6 +10,8 @@ interface PasteSignedModalProps {
   /** Called with hex text (whitespace removed); the caller checks it against the request. */
   onSubmit: (hex: string) => void;
   onClose: () => void;
+  /** 'payout': a dealer payout request (JSON) instead of a signed TX; submitted trimmed. */
+  kind?: 'signed' | 'payout';
 }
 
 const clean = (s: string) => s.replace(/\s+/g, '');
@@ -19,18 +21,24 @@ const isHex = (s: string) => s.length > 0 && /^[0-9a-fA-F]+$/.test(s);
  * A box for Safe's signed TX as text: filled from the clipboard when it holds hex,
  * editable, and checked only when the user taps Check.
  */
-export function PasteSignedModal({visible, color, onSubmit, onClose}: PasteSignedModalProps) {
+export function PasteSignedModal({visible, color, onSubmit, onClose, kind = 'signed'}: PasteSignedModalProps) {
   const t = useT();
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const payout = kind === 'payout';
+  const fits = (s: string) => (payout ? s.trim().startsWith('{') : isHex(clean(s)));
 
   const fromClipboard = async (explicit: boolean) => {
     const clip = (await Clipboard.getString()) ?? '';
-    if (isHex(clean(clip))) {
+    if (fits(clip)) {
       setText(clip.trim());
       setError(null);
     } else if (explicit) {
-      setError(clip.trim() ? t('send.safeClipboardNotTx') : t('send.safeClipboardEmpty'));
+      setError(
+        clip.trim()
+          ? t(payout ? 'send.payoutClipboardNot' : 'send.safeClipboardNotTx')
+          : t(payout ? 'send.payoutClipboardEmpty' : 'send.safeClipboardEmpty'),
+      );
     }
   };
 
@@ -48,6 +56,14 @@ export function PasteSignedModal({visible, color, onSubmit, onClose}: PasteSigne
   }, [visible]);
 
   const submit = () => {
+    if (payout) {
+      if (!fits(text)) {
+        setError(t(text.trim() ? 'send.payoutClipboardNot' : 'send.safePasteEmpty'));
+        return;
+      }
+      onSubmit(text.trim());
+      return;
+    }
     const hex = clean(text);
     if (!isHex(hex)) {
       setError(hex ? t('send.safeNotHex') : t('send.safePasteEmpty'));
@@ -60,8 +76,8 @@ export function PasteSignedModal({visible, color, onSubmit, onClose}: PasteSigne
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.overlay}>
         <View style={styles.content}>
-          <Text style={styles.title}>{t('send.safePasteSigned')}</Text>
-          <Text style={styles.hint}>{t('send.safePasteHint')}</Text>
+          <Text style={styles.title}>{t(payout ? 'send.payoutImport' : 'send.safePasteSigned')}</Text>
+          <Text style={styles.hint}>{t(payout ? 'send.payoutHint' : 'send.safePasteHint')}</Text>
           <TextInput
             style={styles.input}
             value={text}
@@ -69,7 +85,7 @@ export function PasteSignedModal({visible, color, onSubmit, onClose}: PasteSigne
               setText(v);
               setError(null);
             }}
-            placeholder="0200000001…"
+            placeholder={payout ? '{"ver":"2","chain":…}' : '0200000001…'}
             placeholderTextColor={colors.textSecondary}
             multiline
             autoCapitalize="none"

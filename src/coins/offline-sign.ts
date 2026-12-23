@@ -103,6 +103,17 @@ export interface SafeRequest {
   feeRate: number;
   /** BTC: the previous TX (hex) of each classic 1… input, by txid; DOGE: of every input. */
   prevTxs?: Record<string, string>;
+  /** FCH, BCH: text Safe writes as one zero-value OP_RETURN output after the change. */
+  opReturn?: string;
+}
+
+/** OP_RETURN pushing `text`'s bytes as Safe writes it (bitcoinj's minimal push). */
+export function opReturnScript(text: string): Uint8Array {
+  const data = new TextEncoder().encode(text);
+  if (data.length === 0 || data.length > 220) throw new Error('Invalid OP_RETURN text');
+  return data.length <= 75
+    ? new Uint8Array([0x6a, data.length, ...data])
+    : new Uint8Array([0x6a, 0x4c, data.length, ...data]);
 }
 
 // --- Addresses ---
@@ -405,7 +416,8 @@ export function orderSignedParts(
 /**
  * Checks Safe's signed TX against the request before it is broadcast: the same
  * inputs in the same order, each signed; the requested payments first, exactly;
- * then at most one change output back to `changeTo`; fee within the estimate.
+ * then at most one change output back to `changeTo`; then the request's OP_RETURN,
+ * if any, exactly; fee within the estimate.
  */
 export function checkSignedTx(
   hex: string,
@@ -429,7 +441,16 @@ export function checkSignedTx(
   });
 
   const n = request.outputs.length;
-  if (tx.outputs.length < n || tx.outputs.length > n + 1) throw new Error('Signed TX has unexpected outputs');
+  const data = request.opReturn === undefined ? 0 : 1;
+  if (tx.outputs.length < n + data || tx.outputs.length > n + 1 + data) {
+    throw new Error('Signed TX has unexpected outputs');
+  }
+  if (data) {
+    const last = tx.outputs[tx.outputs.length - 1];
+    if (last.value !== 0 || !sameBytes(last.script, opReturnScript(request.opReturn!))) {
+      throw new Error('Signed TX carries other data');
+    }
+  }
   request.outputs.forEach((want, i) => {
     const got = tx.outputs[i];
     if (got.value !== want.value || !sameBytes(got.script, outputScript(coin, want.owner))) {
@@ -437,7 +458,7 @@ export function checkSignedTx(
     }
   });
   let change = 0;
-  if (tx.outputs.length === n + 1) {
+  if (tx.outputs.length === n + 1 + data) {
     const c = tx.outputs[n];
     if (!sameBytes(c.script, outputScript(coin, request.changeTo))) {
       throw new Error('Signed TX sends change elsewhere');

@@ -68,6 +68,13 @@ export default {
     safeConfirmEthFee: 'Signed by Safe. Network fee: at most {fee} ETH.\nBroadcast it now?',
     safeConfirmFee: 'Signed by Safe. Fee: {fee} {ticker}.\nBroadcast it now?',
     safeBroadcast: 'Broadcast',
+    payoutImport: 'Dealer payout',
+    payoutHint:
+      'Paste the payout request from the dealer engine. MyCoins checks it, shows it to Safe as it is, and broadcasts only a signed TX that matches it to the unit.',
+    payoutClipboardEmpty: 'The clipboard is empty. Copy the payout request from the dealer engine first.',
+    payoutClipboardNot: "This isn't a payout request. A payout request is JSON starting with {.",
+    payoutRefused: 'This payout request was refused: {reason}',
+    payoutReference: 'Settlement reference: {reference}',
   },
   zh: {
     enterRecipient: '请输入收款地址',
@@ -137,5 +144,11 @@ export default {
     safeConfirmEthFee: 'Safe 已签名。网络手续费：最多 {fee} ETH。\n现在广播吗？',
     safeConfirmFee: 'Safe 已签名。手续费：{fee} {ticker}。\n现在广播吗？',
     safeBroadcast: '广播',
+    payoutImport: '交易商付款',
+    payoutHint: '粘贴交易商引擎给出的付款请求。MyCoins 会检查它，原样交给 Safe，只有与之逐单位一致的已签名交易才会广播。',
+    payoutClipboardEmpty: '剪贴板是空的。请先复制交易商引擎给出的付款请求。',
+    payoutClipboardNot: '这不是付款请求。付款请求是以 { 开头的 JSON。',
+    payoutRefused: '已拒绝此付款请求：{reason}',
+    payoutReference: '结算参考：{reference}',
   },
 };

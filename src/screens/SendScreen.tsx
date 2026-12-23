@@ -39,6 +39,7 @@ import {
   orderSignedParts,
 } from '../coins/offline-sign';
 import {SafeSignModal} from '../components/SafeSignModal';
+import {DealerPayout, checkSignedPayout, parsePayout} from '../coins/dealer-payout';
 import {useAccountStore} from '../store/account-store';
 import {useWalletStore} from '../store/wallet-store';
 import {useSettingsStore} from '../store/settings-store';
@@ -77,6 +78,8 @@ interface SafeSend {
   payAmount: string;
   utxo?: ReturnType<typeof buildSafeRequest>;
   eth?: ReturnType<typeof buildSafeEthRequest>;
+  /** A dealer payout from the MySwap engine, signed in Safe exactly as the engine wrote it. */
+  dealer?: DealerPayout;
 }
 
 /** The payment being confirmed: the amount large and the whole address, never cut short. */
@@ -128,6 +131,7 @@ export function SendScreen({route, navigation}: any) {
   const [signedParts, setSignedParts] = useState<string[]>([]);
   const [showSignedScanner, setShowSignedScanner] = useState(false);
   const [showPasteSigned, setShowPasteSigned] = useState(false);
+  const [showPastePayout, setShowPastePayout] = useState(false);
   const [broadcasting, setBroadcasting] = useState(false);
   // A checked signed TX waiting for the user's go-ahead, and the last problem to show.
   // Both live in modals of their own: an Alert opened while one modal closes and
@@ -324,6 +328,8 @@ export function SendScreen({route, navigation}: any) {
       if (safeRequest.eth) {
         checkSignedEthTx(joined.hex, safeRequest.eth.request);
         checked = {fee: safeRequest.eth.maxFee.toString()};
+      } else if (safeRequest.dealer) {
+        checked = {fee: String(checkSignedPayout(joined.hex, safeRequest.dealer).fee)};
       } else {
         const u = safeRequest.utxo!;
         checked = {fee: String(checkSignedTx(joined.hex, u.request, coin, u.maxFee).fee)};
@@ -336,6 +342,19 @@ export function SendScreen({route, navigation}: any) {
     // Kept as one whole TX, so the next scan knows this set is finished.
     setSignedParts([joined.hex]);
     setSignedReady({hex: joined.hex, fee: checked.fee});
+  };
+
+  /** A dealer payout request from the MySwap engine: checked, then shown to Safe as it is. */
+  const handlePastedPayout = (text: string) => {
+    setShowPastePayout(false);
+    try {
+      const dealer = parsePayout(text, {coin, address: balance.address});
+      setSignedParts([]);
+      setSignError(null);
+      setSafeRequest({json: dealer.json, payTo: dealer.pay.to, payAmount: String(dealer.pay.value), dealer});
+    } catch (err: any) {
+      Alert.alert(t('common.error'), t('send.payoutRefused', {reason: err.message}));
+    }
   };
 
   const broadcastSigned = async (rawHex: string, fee: string) => {
@@ -574,6 +593,14 @@ export function SendScreen({route, navigation}: any) {
             </Text>
           )}
         </TouchableOpacity>
+        {isWatchOnly && (coin === CoinType.FCH || coin === CoinType.BCH) && (
+          <TouchableOpacity
+            style={styles.payoutLink}
+            disabled={loading}
+            onPress={() => setShowPastePayout(true)}>
+            <Text style={[styles.payoutLinkText, {color}]}>{t('send.payoutImport')}</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       <QrScannerModal
@@ -612,6 +639,11 @@ export function SendScreen({route, navigation}: any) {
                   to={safeRequest.payTo}
                   color={color}
                 />
+                {safeRequest.dealer && (
+                  <Text style={styles.modalDesc} selectable>
+                    {t('send.payoutReference', {reference: safeRequest.dealer.reference})}
+                  </Text>
+                )}
                 {signError && (
                   <>
                     <Text style={styles.broadcastError}>{signError}</Text>
@@ -653,6 +685,14 @@ export function SendScreen({route, navigation}: any) {
           </View>
         </View>
       </Modal>
+
+      <PasteSignedModal
+        kind="payout"
+        visible={showPastePayout}
+        color={color}
+        onSubmit={handlePastedPayout}
+        onClose={() => setShowPastePayout(false)}
+      />
 
       <PasteSignedModal
         visible={!!safeRequest && showPasteSigned}
@@ -783,6 +823,14 @@ const styles = StyleSheet.create({
     fontSize: fontSize.md,
     color: colors.text,
     marginBottom: spacing.sm,
+    fontWeight: '600',
+  },
+  payoutLink: {
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+  },
+  payoutLinkText: {
+    fontSize: fontSize.md,
     fontWeight: '600',
   },
   confirmCancel: {
