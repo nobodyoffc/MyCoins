@@ -1,0 +1,381 @@
+{
+  "description": "Address and signature vectors for FCH and BCH deposits. The private keys are the published secp256k1 test keys 1 to 5: anyone can spend from them, so never send coins to these addresses. Each transaction spends a fictional parent and is never broadcast.",
+  "generator": "integration/vectors/signature_vectors.py",
+  "rules": {
+    "script": "Compressed P2PKH only, one signature and one 33-byte key per input",
+    "sighash": "ALL with fork ID zero (0x41), BIP143 digest, on every input. FCH and BCH both use fork ID zero, so separate coin histories, not the signature, keep the chains apart.",
+    "signatures": "Strict DER low-S ECDSA, or 64-byte BCH Schnorr",
+    "transaction": "Version 2, final sequences, lock time 0, at most 256 inputs, no witness data",
+    "schnorrNonce": "SHA256(privateKey || digest) mod n, as MyCoins signs",
+    "FCH": "Base58Check, version byte 0x23",
+    "BCH": "CashAddr, prefix bitcoincash, type P2PKH",
+    "refused": "missing: unsupported or unverifiable, the deposit stays unverified. conflict: contradictory evidence, the deposit is disputed."
+  },
+  "keys": [
+    {
+      "role": "payer",
+      "privateKey": "0000000000000000000000000000000000000000000000000000000000000001",
+      "publicKey": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      "hash160": "751e76e8199196d454941c45d1b3a323f1433bd6",
+      "script": "76a914751e76e8199196d454941c45d1b3a323f1433bd688ac",
+      "FCH": "FGWP1xKhDP5RmV525TmUoEwX9mTZwp3sJn",
+      "BCH": "bitcoincash:qp63uahgrxged4z5jswyt5dn5v3lzsem6cy4spdc2h"
+    },
+    {
+      "role": "second payer",
+      "privateKey": "0000000000000000000000000000000000000000000000000000000000000002",
+      "publicKey": "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
+      "hash160": "06afd46bcdfd22ef94ac122aa11f241244a37ecc",
+      "script": "76a91406afd46bcdfd22ef94ac122aa11f241244a37ecc88ac",
+      "FCH": "F6SU9pTD8mRPZc1bjGEuFWgfyef28WQDqi",
+      "BCH": "bitcoincash:qqr2l4rteh7j9mu54sfz4gglysfyfgm7esufu9gq2x"
+    },
+    {
+      "role": "dealer",
+      "privateKey": "0000000000000000000000000000000000000000000000000000000000000003",
+      "publicKey": "02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+      "hash160": "7dd65592d0ab2fe0d0257d571abf032cd9db93dc",
+      "script": "76a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac",
+      "FCH": "FHJUgzAdhWzhbBKfaA1xfxr1jixqFGZxKZ",
+      "BCH": "bitcoincash:qp7av4vj6z4jlcxsy474wx4lqvkdnkunmspyjpd5d2"
+    },
+    {
+      "role": "vault",
+      "privateKey": "0000000000000000000000000000000000000000000000000000000000000004",
+      "publicKey": "02e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13",
+      "hash160": "c42e7ef92fdb603af844d064faad95db9bcdfd3d",
+      "script": "76a914c42e7ef92fdb603af844d064faad95db9bcdfd3d88ac",
+      "FCH": "FPiRbzr1sCCL8ttYjw1fnAP5f94Wxi5S56",
+      "BCH": "bitcoincash:qrzzulhe9ldkqwhcgngxf74djhdehn0a85s4z6xkq6"
+    },
+    {
+      "role": "recovery",
+      "privateKey": "0000000000000000000000000000000000000000000000000000000000000005",
+      "publicKey": "022f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4",
+      "hash160": "4747e8746cddb33b0f7f95a90f89f89fb387cbb6",
+      "script": "76a9144747e8746cddb33b0f7f95a90f89f89fb387cbb688ac",
+      "FCH": "FCL1agK6KKYcbwMMKkPTg2opJ5WPm7yA3r",
+      "BCH": "bitcoincash:qpr506r5dnwmxwc00726jruflz0m8p7tkclhluj58c"
+    }
+  ],
+  "parents": [
+    {
+      "network": "FCH",
+      "txid": "7db01df9490b69216879a8c430e6d1425ce5badada6306b3637d4d3eac644296",
+      "raw": "020000000141f44d8b88224e6a8774aacc8f719087cc4f31884edfc583e556c64b8d59833a0000000000ffffffff0300e1f505000000001976a914751e76e8199196d454941c45d1b3a323f1433bd688ac80f0fa02000000001976a91406afd46bcdfd22ef94ac122aa11f241244a37ecc88ac002d3101000000001976a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac00000000"
+    },
+    {
+      "network": "BCH",
+      "txid": "04cdcd915992ec00c277046af5e7f1686657ff727b36b79c9b9019e39951bf18",
+      "raw": "020000000159b0e70a0f7874e5d816039bb634726b068514218c0478c72585b146ebec98990000000000ffffffff0300e1f505000000001976a914751e76e8199196d454941c45d1b3a323f1433bd688ac80f0fa02000000001976a91406afd46bcdfd22ef94ac122aa11f241244a37ecc88ac002d3101000000001976a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac00000000"
+    }
+  ],
+  "cases": [
+    {
+      "name": "schnorr-one-input",
+      "network": "FCH",
+      "purpose": "A MyCoins payment: one key, Schnorr, dealer output and change. A wallet must reproduce these bytes.",
+      "signer": "schnorr",
+      "txid": "b5cd94f6079359b1986189dfeab8708b452c18f4e0b73ce19e93c53d1a2c259f",
+      "raw": "0200000001964264ac3e4d7d63b30663dadabae55c42d1e630c4a8796821690b49f91db07d000000006441e7597982c5eaa28fbafdd0644e56f77e610d6a26305f634d45e8edecdadedd6fc6a762ccd61762736ee4151063bc1d8a71baf652c6b16657aee2e72ed0f68aa841210279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798ffffffff0200879303000000001976a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac18566202000000001976a914751e76e8199196d454941c45d1b3a323f1433bd688ac00000000",
+      "sighashes": [
+        "1de84f23f79442c9378273fd1eac3d4118d9b4810844e027badf8b41a6e2f814"
+      ],
+      "expect": {
+        "keys": [
+          "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+        ],
+        "fee": "1000",
+        "outputs": [
+          {
+            "amount": "60000000",
+            "script": "76a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac"
+          },
+          {
+            "amount": "39999000",
+            "script": "76a914751e76e8199196d454941c45d1b3a323f1433bd688ac"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ecdsa-two-keys",
+      "network": "FCH",
+      "purpose": "Inputs from two customer keys. The first input's key is the payer.",
+      "signer": "ecdsa",
+      "txid": "65b11a282f5e3366c60361f43befb822feaff1ae450e28d09d11daa584ecd433",
+      "raw": "0200000002964264ac3e4d7d63b30663dadabae55c42d1e630c4a8796821690b49f91db07d000000006b48304502210085f28e285f07526edffd8d9622255d851fcf144c360f9f264a43f95e080340ac0220205e0f9d3671b6d1abeab7445c690b22dd917fb67f7c61165534b0729fd7af9241210279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798ffffffff964264ac3e4d7d63b30663dadabae55c42d1e630c4a8796821690b49f91db07d010000006b48304502210086694ff18ee0dd532eebaa0821262dbfccc98c31beb3ad59186aae5b450970e7022010be4b4f9b2b3dbe3ea7901de880d8de5db1524862e656ed463a576e77e1f351412102c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5ffffffff01b0c9f008000000001976a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac00000000",
+      "sighashes": [
+        "1e7f037658142b70d0b6cab192efe9e93e0de672427481d94dbf8890a311cfe2",
+        "dceebf1c0ce4ed5a86a5f49b10b9a8a98541e72a028affad9ba78b35955bf22b"
+      ],
+      "expect": {
+        "keys": [
+          "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+          "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"
+        ],
+        "fee": "2000",
+        "outputs": [
+          {
+            "amount": "149998000",
+            "script": "76a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac"
+          }
+        ]
+      }
+    },
+    {
+      "name": "dealer-input",
+      "network": "FCH",
+      "purpose": "A payment that also spends a dealer coin. The signatures are valid, but a dealer, vault or Recovery key among the inputs makes it internal: never an order.",
+      "signer": "ecdsa",
+      "txid": "481b6b3aea05dd1839e617987f7cb3760f9579baf1274a163ce560c95d9eaa35",
+      "raw": "0200000002964264ac3e4d7d63b30663dadabae55c42d1e630c4a8796821690b49f91db07d000000006b483045022100e20053ffe4352093ee35f92f310021e94f60e06d76756665b818e2753534e33902200b7221c071ec1df05566d877f9fb1a808aaa923f0c6477726f098c0d68b3b94441210279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798ffffffff964264ac3e4d7d63b30663dadabae55c42d1e630c4a8796821690b49f91db07d020000006b483045022100f0e936f08da11e1c2ec9f278fa82944023ab8ffd1df93c8099b09e3d057bba7702201be7141a458fa8fc2198a58503c3ed459dc5665bb270ce91e2580656a008dfa6412102f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9ffffffff0130062707000000001976a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac00000000",
+      "sighashes": [
+        "9dcf891ea743f2225d7ffab41a3bc53f2a88d09026fde81716baea8e426b6705",
+        "a7cf936db26024279e341b2b5ffcb4fd4314122d51c46c18dfa21fd0972cd890"
+      ],
+      "expect": {
+        "keys": [
+          "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+          "02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"
+        ],
+        "fee": "2000",
+        "outputs": [
+          {
+            "amount": "119998000",
+            "script": "76a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no-fork-id",
+      "network": "FCH",
+      "purpose": "Signature type ALL without fork ID.",
+      "signer": "ecdsa",
+      "txid": "89305f33d3c740eda95aff841110f436927343fd0a249cae36f995ee3e6b8e1c",
+      "raw": "0200000001964264ac3e4d7d63b30663dadabae55c42d1e630c4a8796821690b49f91db07d000000006a47304402204b94527072c33f309a2fb3069f9b2b5e398b06042a5c9e99f6e7970ec35a5e53022077570c51464b9cb0366675b4816fca11012576b1e96e35bd4d7889e08671a4ae01210279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798ffffffff0200879303000000001976a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac18566202000000001976a914751e76e8199196d454941c45d1b3a323f1433bd688ac00000000",
+      "sighashes": [
+        "1de84f23f79442c9378273fd1eac3d4118d9b4810844e027badf8b41a6e2f814"
+      ],
+      "expect": {
+        "refused": "missing",
+        "message": "Require ALL with fork ID on every input"
+      }
+    },
+    {
+      "name": "high-s",
+      "network": "FCH",
+      "purpose": "The first ECDSA signature uses the high S value.",
+      "signer": "ecdsa",
+      "txid": "72ff299bc83c9d32ecdb33a05d3af8ea1a688fa569e17340a443b3ce3ee40ee6",
+      "raw": "0200000002964264ac3e4d7d63b30663dadabae55c42d1e630c4a8796821690b49f91db07d000000006c49304602210085f28e285f07526edffd8d9622255d851fcf144c360f9f264a43f95e080340ac022100dfa1f062c98e492e541548bba396f4dbdd1d5d302fcc3f256a9dae1a305e91af41210279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798ffffffff964264ac3e4d7d63b30663dadabae55c42d1e630c4a8796821690b49f91db07d010000006b48304502210086694ff18ee0dd532eebaa0821262dbfccc98c31beb3ad59186aae5b450970e7022010be4b4f9b2b3dbe3ea7901de880d8de5db1524862e656ed463a576e77e1f351412102c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5ffffffff01b0c9f008000000001976a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac00000000",
+      "sighashes": [
+        "1e7f037658142b70d0b6cab192efe9e93e0de672427481d94dbf8890a311cfe2",
+        "dceebf1c0ce4ed5a86a5f49b10b9a8a98541e72a028affad9ba78b35955bf22b"
+      ],
+      "expect": {
+        "refused": "conflict",
+        "message": "Invalid input signature"
+      }
+    },
+    {
+      "name": "wrong-key",
+      "network": "FCH",
+      "purpose": "Signed by the second payer's key for the payer's coin.",
+      "signer": "ecdsa",
+      "txid": "bd151693efd3aa17c4a8a258e5b2d74cafec90bf030877ea5cd9dd3f3238015b",
+      "raw": "0200000001964264ac3e4d7d63b30663dadabae55c42d1e630c4a8796821690b49f91db07d00000000694630430220245d3274d6a9cd64b3a58243b442bd16c372cc29164753243ee9e886061caebb021f5a24855dc567c90da347c3da7f9e5d05ca6bd7bdad2dbb40e2ca6079cad525412102c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5ffffffff0200879303000000001976a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac18566202000000001976a914751e76e8199196d454941c45d1b3a323f1433bd688ac00000000",
+      "sighashes": [
+        "1de84f23f79442c9378273fd1eac3d4118d9b4810844e027badf8b41a6e2f814"
+      ],
+      "expect": {
+        "refused": "conflict",
+        "message": "Public key does not spend previous output"
+      }
+    },
+    {
+      "name": "tampered-output",
+      "network": "FCH",
+      "purpose": "One unit moved from change to the dealer output after signing.",
+      "signer": "schnorr",
+      "txid": "40af429fbb9258d144272696ac4dc684fdac98b66e6c16fe4f43e7e7ea1b7e1c",
+      "raw": "0200000001964264ac3e4d7d63b30663dadabae55c42d1e630c4a8796821690b49f91db07d000000006441e7597982c5eaa28fbafdd0644e56f77e610d6a26305f634d45e8edecdadedd6fc6a762ccd61762736ee4151063bc1d8a71baf652c6b16657aee2e72ed0f68aa841210279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798ffffffff0201879303000000001976a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac17566202000000001976a914751e76e8199196d454941c45d1b3a323f1433bd688ac00000000",
+      "sighashes": [
+        "1de84f23f79442c9378273fd1eac3d4118d9b4810844e027badf8b41a6e2f814"
+      ],
+      "expect": {
+        "refused": "conflict",
+        "message": "Invalid input signature"
+      }
+    },
+    {
+      "name": "uncompressed-key",
+      "network": "FCH",
+      "purpose": "The payer's key in uncompressed form.",
+      "signer": "ecdsa",
+      "txid": "73cfb43ae276ee4aeee35f123b3d0aa1e38fa2c3b74f7f1dfc6e57d929da2bea",
+      "raw": "0200000001964264ac3e4d7d63b30663dadabae55c42d1e630c4a8796821690b49f91db07d000000008a47304402204b94527072c33f309a2fb3069f9b2b5e398b06042a5c9e99f6e7970ec35a5e53022077570c51464b9cb0366675b4816fca11012576b1e96e35bd4d7889e08671a4ae41410479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8ffffffff0200879303000000001976a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac18566202000000001976a914751e76e8199196d454941c45d1b3a323f1433bd688ac00000000",
+      "sighashes": [
+        "1de84f23f79442c9378273fd1eac3d4118d9b4810844e027badf8b41a6e2f814"
+      ],
+      "expect": {
+        "refused": "missing",
+        "message": "Require one signature and one compressed key per input"
+      }
+    },
+    {
+      "name": "schnorr-one-input",
+      "network": "BCH",
+      "purpose": "A MyCoins payment: one key, Schnorr, dealer output and change. A wallet must reproduce these bytes.",
+      "signer": "schnorr",
+      "txid": "25d24d732d26d05c24c33af1647b59b8ffd5fb32a16d31772fa3a8a66f838943",
+      "raw": "020000000118bf5199e319909b9cb7367b72ff576668f1e7f56a0477c200ec925991cdcd04000000006441859e10ba18f65095e70ecb659341a617e7b53c47dbbf6efe42a70cbb18740b906899ceeab405f2f24459bd518b6f0d38ba88300521401668d3c178d8e1a3db8f41210279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798ffffffff0200879303000000001976a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac18566202000000001976a914751e76e8199196d454941c45d1b3a323f1433bd688ac00000000",
+      "sighashes": [
+        "ce1d648ad6262f206dc9db8eb1fffe2938a360cc14e4d9657aa83af7bc8676de"
+      ],
+      "expect": {
+        "keys": [
+          "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+        ],
+        "fee": "1000",
+        "outputs": [
+          {
+            "amount": "60000000",
+            "script": "76a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac"
+          },
+          {
+            "amount": "39999000",
+            "script": "76a914751e76e8199196d454941c45d1b3a323f1433bd688ac"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ecdsa-two-keys",
+      "network": "BCH",
+      "purpose": "Inputs from two customer keys. The first input's key is the payer.",
+      "signer": "ecdsa",
+      "txid": "8ae2de580f4a8891209b1704aadf1e26647df6594478b3510b8437317d77bfc2",
+      "raw": "020000000218bf5199e319909b9cb7367b72ff576668f1e7f56a0477c200ec925991cdcd04000000006b4830450221009ab1e918eaed43eb77d0e2b89cc181a5e3aea253cd61d2ea666ef66a797c1e8d0220431f8a1f041965ae6788c90641dcf61ce15c6c28cffc6af6cf5fc7c62359ac6341210279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798ffffffff18bf5199e319909b9cb7367b72ff576668f1e7f56a0477c200ec925991cdcd04010000006b483045022100d00a8b5afe3a0c99721ef9cfde7ba23255583de6be1f93836ade5e830549e05502201737d9fef14c1cd39acfd8e8a5087d9e4d47db0776f812a8d96c7528ac3e5329412102c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5ffffffff01b0c9f008000000001976a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac00000000",
+      "sighashes": [
+        "869092c7924826ceea21714c0a3e965807e3065321420dbf8e2622ce03bf9e55",
+        "217beb9077ef339187856f4906ec42ba77a380189f15f1c1199b030b684f97be"
+      ],
+      "expect": {
+        "keys": [
+          "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+          "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"
+        ],
+        "fee": "2000",
+        "outputs": [
+          {
+            "amount": "149998000",
+            "script": "76a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac"
+          }
+        ]
+      }
+    },
+    {
+      "name": "dealer-input",
+      "network": "BCH",
+      "purpose": "A payment that also spends a dealer coin. The signatures are valid, but a dealer, vault or Recovery key among the inputs makes it internal: never an order.",
+      "signer": "ecdsa",
+      "txid": "f19d598514fc366a337287ed92d2255bc1223eb78531cc4d235c251a053e533f",
+      "raw": "020000000218bf5199e319909b9cb7367b72ff576668f1e7f56a0477c200ec925991cdcd04000000006b4830450221008319f1b19ed7d6e35d6615216ad2ec9da42a1f39890d1bf9167d1bd9252359ee022032c66ba71bb233983c84ad35785b564b5e8262a2aa241c6916d2e2c353404d5a41210279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798ffffffff18bf5199e319909b9cb7367b72ff576668f1e7f56a0477c200ec925991cdcd04020000006b483045022100bd271fcb025e3fd494fea4f30d3d3ec740aa72804a0acd6c61b040928958bbd9022034c8396667892955f62eb9c20e534dfed23a067de73a73cc108430cbb26a3b89412102f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9ffffffff0130062707000000001976a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac00000000",
+      "sighashes": [
+        "93d77b112ca8166122947dbd0b9eb6ee4dc92c37960840b55790f12c670a1a5a",
+        "113c0ce760d46123ff7e18a746521fb943e4c787334731fadd5c2cd855ca1fbc"
+      ],
+      "expect": {
+        "keys": [
+          "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+          "02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"
+        ],
+        "fee": "2000",
+        "outputs": [
+          {
+            "amount": "119998000",
+            "script": "76a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no-fork-id",
+      "network": "BCH",
+      "purpose": "Signature type ALL without fork ID.",
+      "signer": "ecdsa",
+      "txid": "969381d6cad3bb571f42fb323ade2b2546c1a1fc25e3ece5425275d1e685a192",
+      "raw": "020000000118bf5199e319909b9cb7367b72ff576668f1e7f56a0477c200ec925991cdcd04000000006b483045022100fd81eeabad42d4a81806776cdae0d8db03569ad76f1c2273fdffebc9ba1ba297022074c51fe4769143e0280f13fe5ef1cc3b27696482ec33a702c72e704a6429de8d01210279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798ffffffff0200879303000000001976a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac18566202000000001976a914751e76e8199196d454941c45d1b3a323f1433bd688ac00000000",
+      "sighashes": [
+        "ce1d648ad6262f206dc9db8eb1fffe2938a360cc14e4d9657aa83af7bc8676de"
+      ],
+      "expect": {
+        "refused": "missing",
+        "message": "Require ALL with fork ID on every input"
+      }
+    },
+    {
+      "name": "high-s",
+      "network": "BCH",
+      "purpose": "The first ECDSA signature uses the high S value.",
+      "signer": "ecdsa",
+      "txid": "f6c786d2f6a39920b3201463a5468d304466fe4acea0a48336db6957bda2bec0",
+      "raw": "020000000218bf5199e319909b9cb7367b72ff576668f1e7f56a0477c200ec925991cdcd04000000006c4930460221009ab1e918eaed43eb77d0e2b89cc181a5e3aea253cd61d2ea666ef66a797c1e8d022100bce075e0fbe69a51987736f9be2309e1d95270bddf4c3544f07296c6acdc94de41210279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798ffffffff18bf5199e319909b9cb7367b72ff576668f1e7f56a0477c200ec925991cdcd04010000006b483045022100d00a8b5afe3a0c99721ef9cfde7ba23255583de6be1f93836ade5e830549e05502201737d9fef14c1cd39acfd8e8a5087d9e4d47db0776f812a8d96c7528ac3e5329412102c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5ffffffff01b0c9f008000000001976a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac00000000",
+      "sighashes": [
+        "869092c7924826ceea21714c0a3e965807e3065321420dbf8e2622ce03bf9e55",
+        "217beb9077ef339187856f4906ec42ba77a380189f15f1c1199b030b684f97be"
+      ],
+      "expect": {
+        "refused": "conflict",
+        "message": "Invalid input signature"
+      }
+    },
+    {
+      "name": "wrong-key",
+      "network": "BCH",
+      "purpose": "Signed by the second payer's key for the payer's coin.",
+      "signer": "ecdsa",
+      "txid": "21e37a4fd2137f1cc0b8311dd0be4f4f5025472f60266fd7a56c1219349414f9",
+      "raw": "020000000118bf5199e319909b9cb7367b72ff576668f1e7f56a0477c200ec925991cdcd04000000006a47304402200d6ea59584435c367b2371127d303166280814f9e03c5b91395d7c776743a4bc02201f738d0b5aa147f08a3f049e8d1582f08394cae7113fefb8156a733314912b9d412102c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5ffffffff0200879303000000001976a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac18566202000000001976a914751e76e8199196d454941c45d1b3a323f1433bd688ac00000000",
+      "sighashes": [
+        "ce1d648ad6262f206dc9db8eb1fffe2938a360cc14e4d9657aa83af7bc8676de"
+      ],
+      "expect": {
+        "refused": "conflict",
+        "message": "Public key does not spend previous output"
+      }
+    },
+    {
+      "name": "tampered-output",
+      "network": "BCH",
+      "purpose": "One unit moved from change to the dealer output after signing.",
+      "signer": "schnorr",
+      "txid": "b9afeda78b4a3ff57010d2fb3ec9778a0feb75db09be821e23caf993daf11092",
+      "raw": "020000000118bf5199e319909b9cb7367b72ff576668f1e7f56a0477c200ec925991cdcd04000000006441859e10ba18f65095e70ecb659341a617e7b53c47dbbf6efe42a70cbb18740b906899ceeab405f2f24459bd518b6f0d38ba88300521401668d3c178d8e1a3db8f41210279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798ffffffff0201879303000000001976a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac17566202000000001976a914751e76e8199196d454941c45d1b3a323f1433bd688ac00000000",
+      "sighashes": [
+        "ce1d648ad6262f206dc9db8eb1fffe2938a360cc14e4d9657aa83af7bc8676de"
+      ],
+      "expect": {
+        "refused": "conflict",
+        "message": "Invalid input signature"
+      }
+    },
+    {
+      "name": "uncompressed-key",
+      "network": "BCH",
+      "purpose": "The payer's key in uncompressed form.",
+      "signer": "ecdsa",
+      "txid": "f723266042ec401559a803f401df1870d3b8b8353167cf228bd10699b0a40150",
+      "raw": "020000000118bf5199e319909b9cb7367b72ff576668f1e7f56a0477c200ec925991cdcd04000000008b483045022100fd81eeabad42d4a81806776cdae0d8db03569ad76f1c2273fdffebc9ba1ba297022074c51fe4769143e0280f13fe5ef1cc3b27696482ec33a702c72e704a6429de8d41410479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8ffffffff0200879303000000001976a9147dd65592d0ab2fe0d0257d571abf032cd9db93dc88ac18566202000000001976a914751e76e8199196d454941c45d1b3a323f1433bd688ac00000000",
+      "sighashes": [
+        "ce1d648ad6262f206dc9db8eb1fffe2938a360cc14e4d9657aa83af7bc8676de"
+      ],
+      "expect": {
+        "refused": "missing",
+        "message": "Require one signature and one compressed key per input"
+      }
+    }
+  ]
+}
