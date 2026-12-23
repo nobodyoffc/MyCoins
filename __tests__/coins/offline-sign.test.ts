@@ -69,7 +69,9 @@ describe('Safe offline signing', () => {
     const base = {coin: CoinType.BCH, fromAddress: FROM, toAddress: TO, amountSats: 120000, satPerByte: 1, utxos: UTXOS};
     expect(() => buildSafeRequest({...base, toAddress: '1BpEi6DfDAUFd7GtittLSdBeYJvcoaVggu'})).toThrow();
     expect(() => buildSafeRequest({...base, toAddress: 'FEk41Kqjar45fLDriztUDTUkdki7mmcjWK'})).toThrow();
-    expect(() => buildSafeRequest({...base, amountSats: 546})).toThrow(/dust/);
+    expect(() => buildSafeRequest({...base, amountSats: 545})).toThrow(/dust/);
+    // BCH nodes relay exactly 546, and so does Safe since its dust fix.
+    expect(buildSafeRequest({...base, amountSats: 546}).request.outputs[0].value).toBe(546);
     expect(() => buildSafeRequest({...base, satPerByte: 51})).toThrow();
     expect(() => buildSafeRequest({...base, amountSats: 200000})).toThrow(/Insufficient/);
     expect(() => buildSafeRequest({...base, coin: CoinType.DOGE})).toThrow();
