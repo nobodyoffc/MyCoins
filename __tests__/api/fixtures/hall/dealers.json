@@ -16,9 +16,8 @@
           "openingVault": 9000000000000,
           "openingRecovery": 0,
           "confirmations": 2,
-          "refundFee": 1000,
-          "minInput": 5000,
-          "payoutFee": 294,
+          "feeRate": 1,
+          "minOutput": 546,
           "exposureBps": 2000
         },
         "bch": {
@@ -29,9 +28,8 @@
           "openingVault": 800000000,
           "openingRecovery": 0,
           "confirmations": 2,
-          "refundFee": 500,
-          "minInput": 2500,
-          "payoutFee": 294,
+          "feeRate": 1,
+          "minOutput": 546,
           "exposureBps": 2000
         }
       },

@@ -42,8 +42,6 @@ export default {
     checkAmount: 'Check amount',
     badAmount: 'Enter an amount with at most 8 decimal places.',
     DUST: 'Too small to refund. The dealer keeps it and sends nothing back.',
-    BELOW_MINIMUM:
-      'Below the minimum input of {min}. It would be refunded as {refund}.',
     NET_TOO_SMALL:
       'Too small to cover the payout fee. It would be refunded as {refund}.',
     ABOVE_LIMIT:
@@ -109,7 +107,6 @@ export default {
     checkAmount: '检查金额',
     badAmount: '请输入最多 8 位小数的金额。',
     DUST: '金额过小，无法退款。交易商将保留该笔款项，不会退回。',
-    BELOW_MINIMUM: '低于最低输入 {min}，将被退回 {refund}。',
     NET_TOO_SMALL: '金额不足以支付付款手续费，将被退回 {refund}。',
     ABOVE_LIMIT: '超过交易商单笔付款风险上限 {limit}，将被退回 {refund}。',
     SWAP: '按当前公布储备约可得 {net}（已扣除 {fee} 付款手续费）。价格会随之前的每笔订单变动。',

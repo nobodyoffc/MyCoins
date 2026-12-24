@@ -17,8 +17,10 @@ import {
   Directory,
   Network,
   baseUnits,
+  payoutFee,
   preview,
   Preview,
+  refundFee,
   SwapHallReader,
 } from '../api/swap-hall';
 import { useT } from '../i18n';
@@ -55,14 +57,13 @@ function PaymentCheck({
     message = t('swapHall.DUST');
   } else if (result?.outcome === 'REFUND') {
     message = t('swapHall.' + result.reason, {
-      min: units(dealer[network].minInput, network),
       refund: units(result.refund, network),
       limit: units(result.limit ?? 0, out),
     });
   } else if (result?.outcome === 'SWAP') {
     message = t('swapHall.SWAP', {
       net: units(result.net, out),
-      fee: units(dealer[out].payoutFee, out),
+      fee: units(payoutFee(dealer[out]), out),
     });
     if (result.nearLimit) {
       message +=
@@ -70,7 +71,7 @@ function PaymentCheck({
         t('swapHall.nearLimit', {
           limit: units(result.limit, out),
           refund: units(
-            baseUnits(amount)! - dealer[network].refundFee,
+            baseUnits(amount)! - refundFee(dealer[network]),
             network,
           ),
         });

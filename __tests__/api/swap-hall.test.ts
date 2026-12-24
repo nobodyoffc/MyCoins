@@ -2,7 +2,9 @@ import {
   baseUnits,
   demoHallId,
   localGet,
+  payoutFee,
   preview,
+  refundFee,
   SwapHallReader,
   type Dealer,
 } from '../../src/api/swap-hall';
@@ -94,7 +96,7 @@ test('binds separate audit results to this payment, point in history and exact r
   }
   const transfer = {
     action: 'refund',
-    amount: first.amount - 500,
+    amount: first.amount - 260,
     network: 'BCH',
     depth: 2,
     txid: fch,
@@ -107,7 +109,7 @@ test('binds separate audit results to this payment, point in history and exact r
     settlement: { status: 'REFUND_OBSERVED', transfer },
   };
   replies[path] = full;
-  expect((await read()).links[0].amount).toBe(first.amount - 500);
+  expect((await read()).links[0].amount).toBe(first.amount - 260);
   transfer.amount++;
   await expect(read()).rejects.toThrow();
 });
@@ -127,7 +129,7 @@ test('reads public pages only and independently computes the order ID, charges a
   expect(credit.charges).toMatchObject({
     swap: 20000,
     hall: 5000,
-    refund: 500,
+    refund: 260,
     payReference: payment.credits[0].payReference,
   });
   expect(get.mock.calls.map(([url]) => url)).toEqual([
@@ -187,6 +189,7 @@ test.each([
   { revision: demoHallId },
   { id: 'wrong' },
   { refundFee: 9 },
+  { refundFee: 500 },
   { eligibleHeight: 999 },
   { kind: 'PAID' },
 ])('rejects invalid event evidence %p', async change => {
@@ -276,27 +279,29 @@ describe('localGet', () => {
   });
 });
 
-test('reads the published asset limits', async () => {
+test('reads the published asset limits and derives the one-input fees', async () => {
   const { load } = fixture();
   const { dealer } = await load();
-  expect(dealer.FCH).toMatchObject({
-    minInput: 5000,
-    payoutFee: 294,
-    exposureBps: 2000,
-  });
-  expect(dealer.BCH).toMatchObject({
-    minInput: 2500,
-    payoutFee: 294,
-    exposureBps: 2000,
-  });
+  for (const n of ['FCH', 'BCH'] as const) {
+    expect(dealer[n]).toMatchObject({
+      feeRate: 1,
+      minOutput: 546,
+      exposureBps: 2000,
+    });
+    expect(payoutFee(dealer[n])).toBe(294);
+    expect(refundFee(dealer[n])).toBe(260);
+  }
+  expect(payoutFee({ feeRate: 3 })).toBe(882);
 });
 
 test.each([
-  { minInput: 1545 },
+  { feeRate: 0 },
+  { minOutput: 0 },
   { exposureBps: 0 },
   { exposureBps: 10001 },
-  { payoutFee: -1 },
-  { minInput: undefined },
+  { feeRate: -1 },
+  { feeRate: 1.5 },
+  { minOutput: undefined },
 ])('refuses published limits %p', async change => {
   const { replies, load } = fixture();
   const listing = dealers.dealers[0];
@@ -318,19 +323,18 @@ test.each([
 describe('payment preview', () => {
   const U = 100_000_000;
   // The README's opening pool: 100,000 FCH and 10 BCH, 20 + 5 bps, the published trial limits.
-  const side = (reserve: number, refundFee: number, minInput: number) => ({
+  const side = (reserve: number) => ({
     reserve,
     confirmations: 2,
-    refundFee,
-    minInput,
-    payoutFee: 294,
+    feeRate: 1,
+    minOutput: 546,
     exposureBps: 2000,
   });
   const dealer = {
     swapBps: 20,
     hallBps: 5,
-    FCH: side(100_000 * U, 1000, 5000),
-    BCH: side(10 * U, 500, 2500),
+    FCH: side(100_000 * U),
+    BCH: side(10 * U),
   } as Dealer;
 
   test('matches the dealer engine to the unit', () => {
@@ -344,33 +348,31 @@ describe('payment preview', () => {
     });
   });
 
-  test('keeps dust and refunds below the minimum, at the published cutoff', () => {
-    expect(preview(dealer, 'FCH', 1545)).toEqual({ outcome: 'DUST' });
-    expect(preview(dealer, 'FCH', 1546)).toEqual({
+  test('keeps dust below the refund fee plus the minimum output', () => {
+    // A refund costs 260 units at 1 unit per byte: 805 would leave 545, below 546.
+    expect(preview(dealer, 'FCH', 805)).toEqual({ outcome: 'DUST' });
+    expect(preview(dealer, 'FCH', 806)).toEqual({
       outcome: 'REFUND',
-      reason: 'BELOW_MINIMUM',
+      reason: 'NET_TOO_SMALL',
       refund: 546,
     });
-    expect(preview(dealer, 'BCH', 1045)).toEqual({ outcome: 'DUST' });
-    expect(preview(dealer, 'BCH', 2499)).toMatchObject({
-      reason: 'BELOW_MINIMUM',
-      refund: 1999,
-    });
-    // Above the minimum but too small to cover the payout fee.
+    expect(preview(dealer, 'BCH', 805)).toEqual({ outcome: 'DUST' });
+    // There is no minimum input: a small payment swaps if its payout reaches the minimum output.
+    expect(preview(dealer, 'BCH', 806)).toMatchObject({ outcome: 'SWAP' });
     expect(preview(dealer, 'FCH', 5000)).toEqual({
       outcome: 'REFUND',
       reason: 'NET_TOO_SMALL',
-      refund: 4000,
+      refund: 4740,
     });
   });
 
-  test('refunds a payout below the relay minimum', () => {
+  test('refunds a payout below the minimum output', () => {
     // The rehearsal's reserves: 0.9 FCH buys 405 BCH units, 111 after the payout fee.
-    const small = {...dealer, FCH: side(20_999_999_375, 1000, 5000), BCH: side(95_250, 500, 2500)} as Dealer;
+    const small = {...dealer, FCH: side(20_999_999_375), BCH: side(95_250)} as Dealer;
     expect(preview(small, 'FCH', 90_000_000)).toEqual({
       outcome: 'REFUND',
       reason: 'NET_TOO_SMALL',
-      refund: 89_999_000,
+      refund: 89_999_740,
     });
     expect(preview(small, 'FCH', 200_000_000)).toMatchObject({ outcome: 'SWAP' });
   });
@@ -381,7 +383,7 @@ describe('payment preview', () => {
     expect(preview(dealer, 'FCH', 30_000 * U)).toEqual({
       outcome: 'REFUND',
       reason: 'ABOVE_LIMIT',
-      refund: 30_000 * U - 1000,
+      refund: 30_000 * U - 260,
       limit: 2 * U,
     });
     expect(preview(dealer, 'BCH', 3 * U)).toMatchObject({

@@ -10,9 +10,10 @@ type Tips = Record<Network, Head>;
 type Side = {
   reserve: number;
   confirmations: number;
-  refundFee: number;
-  minInput: number;
-  payoutFee: number;
+  /** Base units per byte. */
+  feeRate: number;
+  /** The smallest output the dealer sends; a smaller payout is refunded, a smaller refund is dust. */
+  minOutput: number;
   exposureBps: number;
 };
 export type Dealer = {
@@ -135,20 +136,31 @@ function side(balance: unknown, service: unknown): Side {
   const terms = object(service);
   const reserve = uint(b.publicReserve);
   check(reserve === uint(b.dealer) + uint(b.vault));
-  const refundFee = uint(terms.refundFee);
   const exposureBps = uint(terms.exposureBps, 1);
-  const minInput = uint(terms.minInput);
-  // Published terms keep every swappable payment refundable (FBSP1 dust cutoff).
-  check(exposureBps <= 10000 && minInput >= refundFee + RELAY_MINIMUM);
-  return {
+  check(exposureBps <= 10000);
+  const result = {
     reserve,
     confirmations: uint(terms.confirmations, 1),
-    refundFee,
-    minInput,
-    payoutFee: uint(terms.payoutFee),
+    feeRate: uint(terms.feeRate, 1),
+    minOutput: uint(terms.minOutput, 1),
     exposureBps,
   };
+  check(Number.isSafeInteger(payoutFee(result)));
+  return result;
 }
+
+/**
+ * Transaction sizes in bytes on FCH and BCH: 10, plus 141 per compressed P2PKH Schnorr input,
+ * 34 per P2PKH output and 75 for the settlement reference.
+ */
+const REFUND_SIZE = 10 + 141 + 34 + 75;
+const PAYOUT_SIZE = 10 + 141 + 2 * 34 + 75;
+
+/** A refund's charge: one input, the customer's output and the reference, at the fee rate. */
+export const refundFee = (s: Pick<Side, 'feeRate'>) => s.feeRate * REFUND_SIZE;
+
+/** A payout's charge: one input, the customer's output, change and the reference. */
+export const payoutFee = (s: Pick<Side, 'feeRate'>) => s.feeRate * PAYOUT_SIZE;
 
 /** Base units from a decimal coin amount with at most 8 places, or undefined. */
 export function baseUnits(text: string): number | undefined {
@@ -161,14 +173,11 @@ export function baseUnits(text: string): number | undefined {
   return Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
 
-/** The smallest output relayed on FCH and BCH. */
-export const RELAY_MINIMUM = 546;
-
 export type Preview =
   | { outcome: 'DUST' }
   | {
       outcome: 'REFUND';
-      reason: 'BELOW_MINIMUM' | 'NET_TOO_SMALL' | 'ABOVE_LIMIT';
+      reason: 'NET_TOO_SMALL' | 'ABOVE_LIMIT';
       refund: number;
       limit?: number;
     }
@@ -186,7 +195,7 @@ const floorBps = (amount: bigint, bps: number) =>
 /**
  * What the dealer's published rules would do with a payment of `amount` base units on `input`,
  * priced against the listed reserves. The reserves the hall lists can be minutes old and every
- * earlier order moves the price, so a SWAP is an estimate; DUST and BELOW_MINIMUM are certain.
+ * earlier order moves the price, so a SWAP is an estimate; DUST is certain.
  * A payment near the exposure limit may also wait for capacity or be refunded.
  */
 export function preview(
@@ -197,12 +206,9 @@ export function preview(
   check(Number.isSafeInteger(amount) && amount > 0);
   const from = dealer[input];
   const to = dealer[input === 'FCH' ? 'BCH' : 'FCH'];
-  if (amount - from.refundFee < RELAY_MINIMUM) {
+  const refund = amount - refundFee(from);
+  if (refund < from.minOutput) {
     return { outcome: 'DUST' };
-  }
-  const refund = amount - from.refundFee;
-  if (amount < from.minInput) {
-    return { outcome: 'REFUND', reason: 'BELOW_MINIMUM', refund };
   }
   const a = BigInt(amount);
   const effective =
@@ -210,10 +216,10 @@ export function preview(
   const x = BigInt(from.reserve);
   const y = BigInt(to.reserve);
   const gross = x + effective === 0n ? 0n : (y * effective) / (x + effective);
-  const net = gross - BigInt(to.payoutFee);
+  const net = gross - BigInt(payoutFee(to));
   const limit = Number(floorBps(y, to.exposureBps));
-  // A payout below the relay minimum cannot be sent: the dealer refunds it.
-  if (net < BigInt(RELAY_MINIMUM)) {
+  // A payout below the minimum output cannot be sent: the dealer refunds it.
+  if (net < BigInt(to.minOutput)) {
     return { outcome: 'REFUND', reason: 'NET_TOO_SMALL', refund };
   }
   if (gross > BigInt(limit)) {
@@ -277,7 +283,8 @@ function parseCredit(
       kind === 'INTERNAL' ||
       kind === 'DONATION',
   );
-  const { confirmations, refundFee } = dealer[network];
+  const { confirmations } = dealer[network];
+  const refundCharge = refundFee(dealer[network]);
   const block = head(event.block);
   const tip = snapshotTips[network];
   check(
@@ -289,7 +296,7 @@ function parseCredit(
   check(
     event.sid === dealer.sid &&
       event.revision === dealer.revision &&
-      event.refundFee === refundFee,
+      event.refundFee === refundCharge,
   );
   const txid = hex(event.txid);
   const output = uint(event.output);
@@ -322,7 +329,7 @@ function parseCredit(
         ? {
             swap: fee(dealer.swapBps),
             hall: fee(dealer.hallBps),
-            refund: refundFee,
+            refund: refundCharge,
             payReference: marker(id, 'pay'),
             holdReference: marker(id, 'hold'),
             refundReference: marker(id, 'refund'),
@@ -463,7 +470,8 @@ export class SwapHallReader {
       const published = object(terms[n.toLowerCase()]);
       check(
         published.confirmations === dealer[n].confirmations &&
-          published.refundFee === dealer[n].refundFee,
+          published.feeRate === dealer[n].feeRate &&
+          published.minOutput === dealer[n].minOutput,
       );
     }
     result.revision = dealer.revision;

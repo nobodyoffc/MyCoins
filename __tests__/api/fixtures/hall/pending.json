@@ -17,7 +17,7 @@
         "eligibleHeight": 103,
         "kind": "INTERNAL",
         "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        "refundFee": 1000
+        "refundFee": 260
       },
       "status": "CONFIRMING",
       "sequence": 0,
@@ -40,7 +40,7 @@
         "eligibleHeight": 103,
         "kind": "INTERNAL",
         "revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        "refundFee": 1000
+        "refundFee": 260
       },
       "status": "CONFIRMING",
       "sequence": 0,
