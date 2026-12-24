@@ -93,17 +93,17 @@ describe('dealer payouts signed in Safe', () => {
     refused({...base, inputs: [{...base.inputs[0], owner: base.outputs[0].owner}]}, /another key/);
     refused({...base, prevTxs: {}}, /Unexpected field/);
     refused({...base, outputs: [{...base.outputs[0], value: 1_000_000}]}, /do not cover/);
-    // Leftover of 999 after a change-sized fee: Safe would give it to the miners.
+    // Leftover of 545 after a change-sized fee: Safe would give it to the miners.
     const coin = base.inputs[0].value;
-    refused({...base, outputs: [{...base.outputs[0], value: coin - payoutSize(1, 2) - 999}]}, /to the fee/);
+    refused({...base, outputs: [{...base.outputs[0], value: coin - payoutSize(1, 2) - 545}]}, /to the fee/);
   });
 
   test('keeps change from the smallest output Safe makes', () => {
     const c = vectors.cases[0];
     const base = request(c);
     const coin = base.inputs[0].value;
-    const p = parse(c, {...base, outputs: [{...base.outputs[0], value: coin - payoutSize(1, 2) - 1000}]});
-    expect(p.change).toBe(1000);
+    const p = parse(c, {...base, outputs: [{...base.outputs[0], value: coin - payoutSize(1, 2) - 546}]});
+    expect(p.change).toBe(546);
     const b = vectors.cases[3];
     const bch = request(b);
     const q = parse(b, {...bch, outputs: [{...bch.outputs[0], value: bch.inputs[0].value - payoutSize(1, 2) - 546}]});

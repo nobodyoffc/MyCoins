@@ -46,10 +46,11 @@ export function canSignWithSafe(coin: CoinType): boolean {
 
 /**
  * Smallest output Safe makes: a payment below it is dust, and so is change, which then goes to the
- * fee. BCH and BTC nodes relay exactly 546. Matches Safe's TxChain.minOutput.
+ * fee. FCH, BCH and BTC nodes relay exactly 546 (on FCH: tx 1d3b5434…af59, block 3,580,473).
+ * Matches Safe's TxChain.minOutput.
  */
 export const DUST: Partial<Record<CoinType, number>> = {
-  [CoinType.FCH]: 1000,
+  [CoinType.FCH]: 546,
   [CoinType.BCH]: 546,
   [CoinType.BTC]: 546,
   [CoinType.DOGE]: 1000001, // over 0.01 DOGE, as Safe still requires
