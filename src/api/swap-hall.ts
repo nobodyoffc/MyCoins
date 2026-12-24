@@ -212,7 +212,8 @@ export function preview(
   const gross = x + effective === 0n ? 0n : (y * effective) / (x + effective);
   const net = gross - BigInt(to.payoutFee);
   const limit = Number(floorBps(y, to.exposureBps));
-  if (net <= 0n) {
+  // A payout below the relay minimum cannot be sent: the dealer refunds it.
+  if (net < BigInt(RELAY_MINIMUM)) {
     return { outcome: 'REFUND', reason: 'NET_TOO_SMALL', refund };
   }
   if (gross > BigInt(limit)) {

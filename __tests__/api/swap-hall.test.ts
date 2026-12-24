@@ -364,6 +364,17 @@ describe('payment preview', () => {
     });
   });
 
+  test('refunds a payout below the relay minimum', () => {
+    // The rehearsal's reserves: 0.9 FCH buys 405 BCH units, 111 after the payout fee.
+    const small = {...dealer, FCH: side(20_999_999_375, 1000, 5000), BCH: side(95_250, 500, 2500)} as Dealer;
+    expect(preview(small, 'FCH', 90_000_000)).toEqual({
+      outcome: 'REFUND',
+      reason: 'NET_TOO_SMALL',
+      refund: 89_999_000,
+    });
+    expect(preview(small, 'FCH', 200_000_000)).toMatchObject({ outcome: 'SWAP' });
+  });
+
   test('warns near the exposure limit and refunds above it', () => {
     const near = preview(dealer, 'FCH', 23_100 * U);
     expect(near).toMatchObject({ outcome: 'SWAP', nearLimit: true });
