@@ -40,6 +40,7 @@ import {
 } from '../coins/offline-sign';
 import {SafeSignModal} from '../components/SafeSignModal';
 import {DealerPayout, checkSignedPayout, parsePayout} from '../coins/dealer-payout';
+import {ReviewedTx, reviewSignedTx} from '../coins/signed-import';
 import {useAccountStore} from '../store/account-store';
 import {useWalletStore} from '../store/wallet-store';
 import {useSettingsStore} from '../store/settings-store';
@@ -80,6 +81,8 @@ interface SafeSend {
   eth?: ReturnType<typeof buildSafeEthRequest>;
   /** A dealer payout from the MySwap engine, signed in Safe exactly as the engine wrote it. */
   dealer?: DealerPayout;
+  /** A TX signed in Safe outside MyCoins, checked on its own and pasted only to broadcast. */
+  imported?: ReviewedTx;
 }
 
 /** The payment being confirmed: the amount large and the whole address, never cut short. */
@@ -132,6 +135,7 @@ export function SendScreen({route, navigation}: any) {
   const [showSignedScanner, setShowSignedScanner] = useState(false);
   const [showPasteSigned, setShowPasteSigned] = useState(false);
   const [showPastePayout, setShowPastePayout] = useState(false);
+  const [showPasteBroadcast, setShowPasteBroadcast] = useState(false);
   const [broadcasting, setBroadcasting] = useState(false);
   // A checked signed TX waiting for the user's go-ahead, and the last problem to show.
   // Both live in modals of their own: an Alert opened while one modal closes and
@@ -354,6 +358,25 @@ export function SendScreen({route, navigation}: any) {
       setSafeRequest({json: dealer.json, payTo: dealer.pay.to, payAmount: String(dealer.pay.value), dealer});
     } catch (err: any) {
       Alert.alert(t('common.error'), t('send.payoutRefused', {reason: err.message}));
+    }
+  };
+
+  /** A TX already signed in Safe: checked against this key's unspent coins, then shown whole. */
+  const handlePastedBroadcast = async (hex: string) => {
+    setShowPasteBroadcast(false);
+    setLoading(true);
+    try {
+      const coins = await fetchUtxos(coin, balance.address, '');
+      const review = reviewSignedTx(hex, {coin, address: balance.address, coins});
+      const pay = review.outputs.find(o => !o.self) ?? review.outputs[0];
+      setSignedParts([]);
+      setSignError(null);
+      setSafeRequest({json: '', payTo: pay.to, payAmount: String(review.sent), imported: review});
+      setSignedReady({hex: hex.replace(/\s+/g, ''), fee: String(review.fee)});
+    } catch (err: any) {
+      Alert.alert(t('common.error'), t('send.broadcastRefused', {reason: err.message}));
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -601,6 +624,14 @@ export function SendScreen({route, navigation}: any) {
             <Text style={[styles.payoutLinkText, {color}]}>{t('send.payoutImport')}</Text>
           </TouchableOpacity>
         )}
+        {isWatchOnly && (coin === CoinType.FCH || coin === CoinType.BCH) && (
+          <TouchableOpacity
+            style={styles.payoutLink}
+            disabled={loading}
+            onPress={() => setShowPasteBroadcast(true)}>
+            <Text style={[styles.payoutLinkText, {color}]}>{t('send.broadcastImport')}</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       <QrScannerModal
@@ -626,6 +657,7 @@ export function SendScreen({route, navigation}: any) {
         transparent
         animationType="fade"
         onRequestClose={() => {
+          if (safeRequest?.imported) return closeSafeSign();
           setSignedReady(null);
           setSignError(null);
         }}>
@@ -639,6 +671,17 @@ export function SendScreen({route, navigation}: any) {
                   to={safeRequest.payTo}
                   color={color}
                 />
+                {safeRequest.imported?.outputs.map((o, i) => (
+                  <Text key={i} style={styles.modalDesc} selectable>
+                    {`${formatCoinBalance(String(o.value), coin)} ${config.ticker} → ${o.to}`}
+                    {o.self ? ` (${t('send.broadcastChange')})` : ''}
+                  </Text>
+                ))}
+                {safeRequest.imported?.data !== undefined && (
+                  <Text style={styles.modalDesc} selectable>
+                    {t('send.broadcastData', {data: safeRequest.imported.data})}
+                  </Text>
+                )}
                 {safeRequest.dealer && (
                   <Text style={styles.modalDesc} selectable>
                     {t('send.payoutReference', {reference: safeRequest.dealer.reference})}
@@ -668,6 +711,8 @@ export function SendScreen({route, navigation}: any) {
             <TouchableOpacity
               style={styles.confirmCancel}
               onPress={() => {
+                // A pasted TX has no request to go back to.
+                if (safeRequest?.imported) return closeSafeSign();
                 setSignedReady(null);
                 setSignError(null);
               }}>
@@ -692,6 +737,14 @@ export function SendScreen({route, navigation}: any) {
         color={color}
         onSubmit={handlePastedPayout}
         onClose={() => setShowPastePayout(false)}
+      />
+
+      <PasteSignedModal
+        kind="broadcast"
+        visible={showPasteBroadcast}
+        color={color}
+        onSubmit={handlePastedBroadcast}
+        onClose={() => setShowPasteBroadcast(false)}
       />
 
       <PasteSignedModal

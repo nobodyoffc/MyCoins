@@ -11,7 +11,7 @@ interface PasteSignedModalProps {
   onSubmit: (hex: string) => void;
   onClose: () => void;
   /** 'payout': a dealer payout request (JSON) instead of a signed TX; submitted trimmed. */
-  kind?: 'signed' | 'payout';
+  kind?: 'signed' | 'payout' | 'broadcast';
 }
 
 const clean = (s: string) => s.replace(/\s+/g, '');
@@ -76,8 +76,12 @@ export function PasteSignedModal({visible, color, onSubmit, onClose, kind = 'sig
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.overlay}>
         <View style={styles.content}>
-          <Text style={styles.title}>{t(payout ? 'send.payoutImport' : 'send.safePasteSigned')}</Text>
-          <Text style={styles.hint}>{t(payout ? 'send.payoutHint' : 'send.safePasteHint')}</Text>
+          <Text style={styles.title}>
+            {t(payout ? 'send.payoutImport' : kind === 'broadcast' ? 'send.broadcastImport' : 'send.safePasteSigned')}
+          </Text>
+          <Text style={styles.hint}>
+            {t(payout ? 'send.payoutHint' : kind === 'broadcast' ? 'send.broadcastHint' : 'send.safePasteHint')}
+          </Text>
           <TextInput
             style={styles.input}
             value={text}
