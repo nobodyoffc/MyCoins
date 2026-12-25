@@ -6,6 +6,7 @@ import {FreecashAPI} from './providers/freecash';
 import {BlockCypherAPI} from './providers/blockcypher';
 import {BlockchairAPI} from './providers/blockchair';
 import {BlockbookAPI} from './providers/blockbook';
+import {ActorForthAPI} from './providers/actorforth';
 import {EthereumAPI, EthereumAPIConfig, resolveEthHistory} from './providers/ethereum';
 
 interface ProviderRegistry {
@@ -33,6 +34,7 @@ function buildUtxoProvider(
   const type =
     providerType === 'blockchair' ||
     providerType === 'blockbook' ||
+    providerType === 'actorforth' ||
     providerType === 'blockcypher'
       ? providerType
       : fallback;
@@ -41,6 +43,8 @@ function buildUtxoProvider(
       return new BlockchairAPI(coin, {baseUrl, apiKey});
     case 'blockbook':
       return new BlockbookAPI(coin, {baseUrl, apiKey});
+    case 'actorforth':
+      return new ActorForthAPI(coin, {baseUrl, apiKey});
     default:
       return new BlockCypherAPI(coin, {baseUrl, apiKey});
   }

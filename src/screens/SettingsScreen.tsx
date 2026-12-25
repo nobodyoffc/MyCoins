@@ -23,6 +23,7 @@ import {colors, spacing, fontSize} from '../utils/theme';
 import {BlockCypherAPI} from '../api/providers/blockcypher';
 import {BlockchairAPI} from '../api/providers/blockchair';
 import {BlockbookAPI} from '../api/providers/blockbook';
+import {ActorForthAPI} from '../api/providers/actorforth';
 import {EthereumAPI, EthHistoryProvider, resolveEthHistory, PUBLICNODE_RPC_URL, DRPC_RPC_URL} from '../api/providers/ethereum';
 import {setProvider} from '../api/api-registry';
 import {useT, useI18nStore, LangSetting} from '../i18n';
@@ -53,7 +54,7 @@ interface Preset {
   key: string;
   label: string;
   url: string;
-  provider: 'blockcypher' | 'blockchair' | 'blockbook' | 'ethereum' | 'fch';
+  provider: 'blockcypher' | 'blockchair' | 'blockbook' | 'actorforth' | 'ethereum' | 'fch';
   showApiKey: boolean;
   default?: boolean;
 }
@@ -102,6 +103,7 @@ const ALL_API_GROUPS = [
     desc: 'API provider for Bitcoin Cash.',
     presets: [
       {key: 'blockbook', label: 'BCH Block Explorer (Blockbook)', url: 'https://bchblockexplorer.com', provider: 'blockbook', showApiKey: false, default: true},
+      {key: 'actorforth', label: 'ActorForth REST', url: 'https://rest.bch.actorforth.org', provider: 'actorforth', showApiKey: false},
       {key: 'blockchair', label: 'Blockchair', url: 'https://api.blockchair.com', provider: 'blockchair', showApiKey: true},
       {key: 'custom', label: 'Custom URL…', url: '', provider: 'blockbook', showApiKey: false},
     ] as Preset[],
@@ -262,6 +264,8 @@ export function SettingsScreen({navigation}: any) {
           setProvider(coin, new BlockchairAPI(coin, {baseUrl: url, apiKey}));
         } else if (providerType === 'blockbook') {
           setProvider(coin, new BlockbookAPI(coin, {baseUrl: url, apiKey}));
+        } else if (providerType === 'actorforth') {
+          setProvider(coin, new ActorForthAPI(coin, {baseUrl: url, apiKey}));
         } else {
           setProvider(coin, new BlockCypherAPI(coin, {baseUrl: url, apiKey}));
         }
