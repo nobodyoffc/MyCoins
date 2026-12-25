@@ -348,15 +348,17 @@ describe('payment preview', () => {
     });
   });
 
-  test('keeps dust below the refund fee plus the minimum output', () => {
-    // A refund costs 260 units at 1 unit per byte: 805 would leave 545, below 546.
+  test('keeps dust only when a payment can be neither swapped nor refunded', () => {
+    // A refund costs 260 units at 1 unit per byte: 805 would leave 545, below 546. 805 FCH units
+    // buy less than 546 BCH units, so they are dust.
     expect(preview(dealer, 'FCH', 805)).toEqual({ outcome: 'DUST' });
     expect(preview(dealer, 'FCH', 806)).toEqual({
       outcome: 'REFUND',
       reason: 'NET_TOO_SMALL',
       refund: 546,
     });
-    expect(preview(dealer, 'BCH', 805)).toEqual({ outcome: 'DUST' });
+    // FBSP1V3: the swap is tried first, so 805 BCH units, which cannot be refunded, are swapped.
+    expect(preview(dealer, 'BCH', 805)).toMatchObject({ outcome: 'SWAP' });
     // There is no minimum input: a small payment swaps if its payout reaches the minimum output.
     expect(preview(dealer, 'BCH', 806)).toMatchObject({ outcome: 'SWAP' });
     expect(preview(dealer, 'FCH', 5000)).toEqual({

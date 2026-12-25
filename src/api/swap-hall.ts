@@ -195,8 +195,10 @@ const floorBps = (amount: bigint, bps: number) =>
 /**
  * What the dealer's published rules would do with a payment of `amount` base units on `input`,
  * priced against the listed reserves. The reserves the hall lists can be minutes old and every
- * earlier order moves the price, so a SWAP is an estimate; DUST is certain.
- * A payment near the exposure limit may also wait for capacity or be refunded.
+ * earlier order moves the price, so every outcome is an estimate. The swap is tried first
+ * (FBSP1V3); a payment that cannot be swapped is refunded, or kept as DUST when its refund
+ * would be below the minimum output. A payment near the exposure limit may also wait for
+ * capacity or be refunded.
  */
 export function preview(
   dealer: Dealer,
@@ -207,9 +209,7 @@ export function preview(
   const from = dealer[input];
   const to = dealer[input === 'FCH' ? 'BCH' : 'FCH'];
   const refund = amount - refundFee(from);
-  if (refund < from.minOutput) {
-    return { outcome: 'DUST' };
-  }
+  const dust = refund < from.minOutput;
   const a = BigInt(amount);
   const effective =
     a - floorBps(a, dealer.swapBps) - floorBps(a, dealer.hallBps);
@@ -220,10 +220,10 @@ export function preview(
   const limit = Number(floorBps(y, to.exposureBps));
   // A payout below the minimum output cannot be sent: the dealer refunds it.
   if (net < BigInt(to.minOutput)) {
-    return { outcome: 'REFUND', reason: 'NET_TOO_SMALL', refund };
+    return dust ? { outcome: 'DUST' } : { outcome: 'REFUND', reason: 'NET_TOO_SMALL', refund };
   }
   if (gross > BigInt(limit)) {
-    return { outcome: 'REFUND', reason: 'ABOVE_LIMIT', refund, limit };
+    return dust ? { outcome: 'DUST' } : { outcome: 'REFUND', reason: 'ABOVE_LIMIT', refund, limit };
   }
   return {
     outcome: 'SWAP',

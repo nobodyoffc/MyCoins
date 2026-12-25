@@ -41,7 +41,7 @@ export default {
     amount: 'Amount to send ({network})',
     checkAmount: 'Check amount',
     badAmount: 'Enter an amount with at most 8 decimal places.',
-    DUST: 'Too small to refund. The dealer keeps it and sends nothing back.',
+    DUST: 'Too small to swap or refund. The dealer keeps it and sends nothing back.',
     NET_TOO_SMALL:
       'Too small to cover the payout fee. It would be refunded as {refund}.',
     ABOVE_LIMIT:
@@ -106,7 +106,7 @@ export default {
     amount: '发送金额（{network}）',
     checkAmount: '检查金额',
     badAmount: '请输入最多 8 位小数的金额。',
-    DUST: '金额过小，无法退款。交易商将保留该笔款项，不会退回。',
+    DUST: '金额过小，无法兑换或退款。交易商将保留该笔款项，不会退回。',
     NET_TOO_SMALL: '金额不足以支付付款手续费，将被退回 {refund}。',
     ABOVE_LIMIT: '超过交易商单笔付款风险上限 {limit}，将被退回 {refund}。',
     SWAP: '按当前公布储备约可得 {net}（已扣除 {fee} 付款手续费）。价格会随之前的每笔订单变动。',
